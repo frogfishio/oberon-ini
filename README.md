@@ -79,8 +79,8 @@ export PATH="$HOME/.frogfish/gritpack/bin:$PATH"
 gritpack install oberon
 oberon new demo
 cd demo
-gritpack add @oberon/ini '=1.0.0'
-gritpack add @oberon/stdlib '=1.0.0'
+gritpack add @oberon/ini 1.0.1
+gritpack add @oberon/stdlib 1.0.0
 ```
 
 Then put the program above in `src/main.ob` and run it with `oberon run`.
@@ -323,4 +323,4 @@ no interpolation, strict, `=` only, whole-line comments only, `empty_lines_in_va
 
 The tests were run on macOS arm64 and Linux x86-64 with Oberon 1.2.0, and on Linux with 1.3.0.
 
-MIT licensed. Depends only on `@oberon/stdlib` 1.0.0.
+MIT licensed. Depends only on `@oberon/stdlib` 1.0.0 or any later 1.x.
