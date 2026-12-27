@@ -1,0 +1,63 @@
+(* Read settings with defaults, list everything, and change a file without
+   touching the rest of it. *)
+MODULE Main;
+IMPORT INI, Console := IO.Console, Text;
+
+CONST Service = """
+  ; Settings of the demo.
+  name = demo
+
+  [server]
+  host = localhost
+  port = 9000
+  secure = yes
+  # Percent signs, quotes and # stay as they are.
+  greeting = "100% #1"
+
+  [limits]
+  timeout = 2.5
+  """;
+
+PROCEDURE Say(line: STRING);
+BEGIN ASSERT(Console.PrintLine(line) = 0) END Say;
+
+PROCEDURE List(doc: INI.Document);
+VAR w: INI.Walker;
+BEGIN
+  INI.Walk(doc, w);
+  WHILE INI.Next(w) DO Say("line " + Text.FromInt(w.line) + ": [" + w.section + "] " + w.key + " is " + w.value) END
+END List;
+
+PROCEDURE main(): INTEGER;
+VAR doc: INI.Document; err: INI.Error; options: INI.Options; name: STRING; port, retries: INTEGER; timeout: REAL; secure: BOOLEAN;
+BEGIN
+  IF INI.Parse(Service, doc, err) # INI.Ok THEN Say(INI.Explain(err)) END;
+
+  ASSERT(INI.GetText(doc, "", "name", name) = INI.Ok);          (* before the first section *)
+  ASSERT(INI.GetInt(doc, "server", "port", port) = INI.Ok);
+  ASSERT(INI.GetBool(doc, "server", "secure", secure) = INI.Ok);
+  ASSERT(INI.GetReal(doc, "limits", "timeout", timeout) = INI.Ok);
+  ASSERT((name = "demo") & (port = 9000) & secure & (timeout = 2.5));
+  retries := 5;                                                 (* the default *)
+  ASSERT(INI.GetInt(doc, "server", "retries", retries) = INI.Missing);
+  ASSERT(retries = 5);
+  ASSERT(INI.GetInt(doc, "server", "host", port) = INI.WrongType);
+  List(doc);
+
+  (* Comments, blank lines and order stay. *)
+  ASSERT(INI.Set(doc, "server", "port", "8080") = INI.Ok);
+  ASSERT(INI.Set(doc, "log", "level", "debug") = INI.Ok);       (* a new section *)
+  ASSERT(INI.Remove(doc, "server", "secure") = INI.Ok);
+  Say(INI.Format(doc));
+
+  (* A mistake is one sentence, and doc stays as it was. *)
+  ASSERT(INI.Parse("[server]\nport = 9000\nport = 9001\n", doc, err) = INI.Duplicate);
+  ASSERT(INI.Explain(err) = "line 3, column 1: the key port in [server] is already defined on line 2");
+
+  (* A file for a program with other habits. *)
+  INI.Defaults(options); options.colon := TRUE; options.inlineComments := TRUE;
+  ASSERT(INI.ParseWith("[server]\nport: 9001 ; for tests\n", options, doc, err) = INI.Ok);
+  ASSERT((INI.GetInt(doc, "server", "port", port) = INI.Ok) & (port = 9001))
+RETURN 0
+END main;
+END Main.

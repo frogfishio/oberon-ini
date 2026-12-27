@@ -1,0 +1,374 @@
+(* What configparser cannot answer: messages, places, types, limits, files and
+   what stays unchanged. The rules are the ones in the README. *)
+MODULE Main;
+IMPORT INI, Console := IO.Console, Files := IO.Files, IO, Text, Time;
+
+PROCEDURE Times(s: STRING; count: INTEGER): STRING;
+VAR all: STRING;
+BEGIN WHILE count > 0 DO IF ODD(count) THEN all := all + s END; s := s + s; count := count DIV 2 END
+RETURN all
+END Times;
+
+PROCEDURE Good(text: STRING; VAR doc: INI.Document);
+VAR err: INI.Error;
+BEGIN
+  IF INI.Parse(text, doc, err) # INI.Ok THEN ASSERT(Console.ErrorLine(text + "\n--- " + INI.Explain(err)) = 0) END;
+  ASSERT((err.code = INI.Ok) & (err.line = 0) & (err.column = 0) & (err.offset = -1));
+  ASSERT(INI.Explain(err) = "no error")
+END Good;
+
+PROCEDURE Says(text: STRING; status, offset: INTEGER; sentence: STRING);
+VAR doc: INI.Document; err: INI.Error; got: INTEGER;
+BEGIN
+  Good("kept = 1", doc); got := INI.Parse(text, doc, err);
+  IF INI.Explain(err) # sentence THEN ASSERT(Console.ErrorLine(text + "\n--- " + INI.Explain(err)) = 0) END;
+  ASSERT((got = status) & (err.code = status));
+  ASSERT(INI.Explain(err) = sentence);
+  ASSERT(err.offset = offset);
+  ASSERT(INI.Format(doc) = "kept = 1")
+END Says;
+
+PROCEDURE Messages;
+VAR doc: INI.Document; err: INI.Error; options: INI.Options;
+BEGIN
+  Says("a = 1\r\n  port 80", INI.Syntax, 9, "line 2, column 3: expected key = value, a [section] or a comment");
+  Says("\u{feff}port 80", INI.Syntax, 3, "line 1, column 1: expected key = value, a [section] or a comment");
+  Says(" = 1", INI.Syntax, 1, "line 1, column 2: expected a key before the =");
+  Says("\u{e9} = 1\n[\u{e9}\u{1f41f}", INI.Syntax, 14, "line 2, column 4: expected ] after the name of the section");
+  Says("[ ]", INI.Syntax, 2, "line 1, column 3: expected the name of a section between [ and ]");
+  Says("[a] ; note", INI.Syntax, 4, "line 1, column 5: expected the end of the line after ]");
+  Says("[a]]", INI.Syntax, 3, "line 1, column 4: expected the end of the line after ]");
+  Says("; \0", INI.Syntax, 2, "line 1, column 3: expected text, not a zero byte");
+  Says("a = 1\rb = 2", INI.Syntax, 5, "line 1, column 6: expected a line feed after the carriage return");
+  Says("a = 1\r", INI.Syntax, 5, "line 1, column 6: expected a line feed after the carriage return");
+  Says("[s]\nk = 1\n\n k = 2\nwrong", INI.Duplicate, 12, "line 4, column 2: the key k in [s] is already defined on line 2");
+  Says("k = 1\nk = 2", INI.Duplicate, 6, "line 2, column 1: the key k is already defined on line 1");
+  Says("\n [s]\n[t]\n[ s ]", INI.Duplicate, 12, "line 4, column 3: the section [s] is already defined on line 2");
+  Says("[a\t\u{202e}]\n\u{7f}=\n\u{7f}=", INI.Duplicate, 11, "line 3, column 1: the key ? in [a??] is already defined on line 2");
+
+  (* What the sentence is made of. *)
+  ASSERT(INI.Parse("[s]\n\u{e9}k = 1\n  \u{e9}k = 2", doc, err) = INI.Duplicate);
+  ASSERT((err.section = "s") & (err.key = "\u{e9}k") & (err.line = 3) & (err.column = 3) & (err.firstLine = 2) & (err.firstColumn = 1));
+  ASSERT(INI.Parse("[s]\n  [s]", doc, err) = INI.Duplicate);
+  ASSERT((err.section = "s") & (err.key = "") & (err.firstLine = 1) & (err.firstColumn = 2));
+
+  (* With an option, a repeated section goes on, and its keys still count once. *)
+  INI.Defaults(options); options.mergeSections := TRUE;
+  ASSERT(INI.ParseWith("[s]\nk = 1\n[t]\nk = 1\n[s]\nk = 1", options, doc, err) = INI.Duplicate);
+  ASSERT(INI.Explain(err) = "line 6, column 1: the key k in [s] is already defined on line 2");
+  (* A long name is cut, and the Error has all of it. *)
+  ASSERT(INI.Parse(Times("k", 201) + "=1\n" + Times("k", 201) + "=", doc, err) = INI.Duplicate); ASSERT(err.key = Times("k", 201));
+  ASSERT(INI.Explain(err) = "line 2, column 1: the key " + Times("k", 200) + "... is already defined on line 1");
+  ASSERT(INI.Parse("[" + Times("k", 200) + "]\n[" + Times("k", 200) + "]", doc, err) = INI.Duplicate);
+  ASSERT(INI.Explain(err) = "line 2, column 2: the section [" + Times("k", 200) + "] is already defined on line 1");
+  ASSERT(INI.Describe(-1) = "unknown status");
+  ASSERT(INI.Describe(INI.Unsupported) = "an INI file cannot hold this name or value")
+END Messages;
+
+(* No message holds any of a value, however the file is broken. *)
+PROCEDURE Secrets;
+CONST File = "[db]\npassword = hunter2\n; hunter2\ntoken = \"hunter2\"\n";
+VAR doc: INI.Document; err: INI.Error; head, tail, extra: STRING; i, k, broken: INTEGER;
+BEGIN
+  broken := 0;
+  FOR i := 0 TO LEN(File) - 1 DO
+    ASSERT(Text.Substr(File, 0, i, head) & Text.Substr(File, i + 1, LEN(File) - i - 1, tail));
+    FOR k := 0 TO 3 DO
+      CASE k OF 0: extra := "" | 1: extra := "[" | 2: extra := "\n" | 3: extra := "\0" END;
+      IF INI.Parse(head + (extra + tail), doc, err) # INI.Ok THEN INC(broken) END;
+      ASSERT(Text.Find(INI.Explain(err), "unt") < 0)
+    END
+  END;
+  ASSERT(broken > 80)
+END Secrets;
+
+(* Every byte on its own in a comment, a name and a value. *)
+PROCEDURE EveryByte;
+VAR b, k, want: INTEGER; one: ARRAY 1 OF BYTE; doc: INI.Document; err: INI.Error; data: BYTES;
+BEGIN
+  FOR b := 0 TO 255 DO
+    one[0] := b;
+    FOR k := 0 TO 2 DO
+      IF k = 0 THEN data := Text.Encode("; ") + BYTES(one) + Text.Encode(";")
+      ELSIF k = 1 THEN data := Text.Encode("a = .") + BYTES(one) + Text.Encode(".=")
+      ELSE data := Text.Encode("[a") + BYTES(one) + Text.Encode("a]") END;
+      want := INI.Ok;
+      IF b >= 128 THEN want := INI.InvalidUTF8
+      ELSIF (b = 0) OR (b = 13) OR (k = 2) & ((b = 10) OR (b = ORD("]"))) THEN want := INI.Syntax END;
+      ASSERT(INI.ParseBytes(data, doc, err) = want);
+      IF b >= 128 THEN ASSERT((err.line = 1) & (data[err.offset] = b)) END
+    END
+  END;
+  (* Beyond the first block that is checked for UTF-8. *)
+  one[0] := 0FFH; data := Text.Encode("; ");
+  FOR k := 1 TO 600 DO data := data + Text.Encode("\u{e9}") END;
+  ASSERT(INI.ParseBytes(data + Text.Encode("\n") + BYTES(one), doc, err) = INI.InvalidUTF8);
+  ASSERT((err.offset = 1203) & (err.line = 2) & (err.column = 1));
+  ASSERT(INI.Explain(err) = "line 2, column 1: this is not valid UTF-8")
+END EveryByte;
+
+PROCEDURE Int(text: STRING; want, value: INTEGER);
+VAR doc: INI.Document; n: INTEGER;
+BEGIN Good("k = " + text, doc); n := -7; ASSERT((INI.GetInt(doc, "", "k", n) = want) & (n = value))
+END Int;
+
+PROCEDURE Real(text: STRING; want: INTEGER; value: REAL);
+VAR doc: INI.Document; x: REAL;
+BEGIN Good("k = " + text, doc); x := -7.5; ASSERT((INI.GetReal(doc, "", "k", x) = want) & (x = value))
+END Real;
+
+PROCEDURE Bool(text: STRING; want: INTEGER; value: BOOLEAN);
+VAR doc: INI.Document; b: BOOLEAN;
+BEGIN Good("k = " + text, doc); b := ~value; IF want # INI.Ok THEN b := value END;
+  ASSERT((INI.GetBool(doc, "", "k", b) = want) & (b = value))
+END Bool;
+
+PROCEDURE Types;
+VAR doc: INI.Document; w, fresh: INI.Walker; s: STRING; n, i: INTEGER; x: REAL; b: BOOLEAN;
+BEGIN
+  Int("42", INI.Ok, 42); Int("-42", INI.Ok, -42); Int("+42", INI.Ok, 42); Int("0042", INI.Ok, 42);
+  Int("9223372036854775807", INI.Ok, 9223372036854775807); Int("-9223372036854775808", INI.Ok, -9223372036854775807 - 1);
+  Int("9223372036854775808", INI.WrongType, -7); Int("-9223372036854775809", INI.WrongType, -7);
+  Int("", INI.WrongType, -7); Int("-", INI.WrongType, -7); Int("0x10", INI.WrongType, -7); Int("1_000", INI.WrongType, -7);
+  Int("1.0", INI.WrongType, -7); Int("4 2", INI.WrongType, -7); Int("42 ; note", INI.WrongType, -7); Int("\"42\"", INI.WrongType, -7);
+  Real("2.5", INI.Ok, 2.5); Real("-2.5e3", INI.Ok, -2500.0); Real("42", INI.Ok, 42.0); Real("1E+2", INI.Ok, 100.0);
+  Real("1e999", INI.WrongType, -7.5); Real("inf", INI.WrongType, -7.5); Real("nan", INI.WrongType, -7.5);
+  Real(".5", INI.WrongType, -7.5); Real("5.", INI.WrongType, -7.5); Real("1,5", INI.WrongType, -7.5); Real("", INI.WrongType, -7.5);
+  Bool("true", INI.Ok, TRUE); Bool("Yes", INI.Ok, TRUE); Bool("ON", INI.Ok, TRUE); Bool("1", INI.Ok, TRUE);
+  Bool("False", INI.Ok, FALSE); Bool("no", INI.Ok, FALSE); Bool("oFF", INI.Ok, FALSE); Bool("0", INI.Ok, FALSE);
+  Bool("", INI.WrongType, TRUE); Bool("y", INI.WrongType, TRUE); Bool("t", INI.WrongType, TRUE); Bool("2", INI.WrongType, FALSE);
+  Bool("true ; note", INI.WrongType, FALSE); Bool("enabled", INI.WrongType, FALSE);
+
+  (* Missing, and nothing changes. The case of a name counts. *)
+  Good("g = 1\n[s]\nk = v\n[empty]\n", doc); s := "same"; n := 5; x := 2.5; b := TRUE;
+  ASSERT((INI.GetText(doc, "s", "K", s) = INI.Missing) & (s = "same"));
+  ASSERT((INI.GetText(doc, "S", "k", s) = INI.Missing) & (INI.GetText(doc, "s", "g", s) = INI.Missing) & (s = "same"));
+  ASSERT((INI.GetText(doc, "", "k", s) = INI.Missing) & (INI.GetText(doc, "s", "", s) = INI.Missing) & (s = "same"));
+  ASSERT((INI.GetInt(doc, "empty", "k", n) = INI.Missing) & (n = 5));
+  ASSERT((INI.GetReal(doc, "none", "k", x) = INI.Missing) & (x = 2.5));
+  ASSERT((INI.GetBool(doc, "s", "none", b) = INI.Missing) & b);
+  ASSERT((INI.Line(doc, "s", "k") = 3) & (INI.Line(doc, "empty", "") = 4) & (INI.Line(doc, "", "g") = 1));
+  ASSERT((INI.Line(doc, "", "") = 0) & (INI.Line(doc, "none", "") = 0) & (INI.Line(doc, "s", "none") = 0));
+
+  (* The end of a walk changes nothing either. *)
+  i := 3; ASSERT(~INI.NextSection(doc, i, s) & (i = 3) & (s = "same"));
+  i := -1; ASSERT(~INI.NextSection(doc, i, s) & (i = -1) & (s = "same"));
+  INI.WalkSection(doc, "empty", w); ASSERT(~INI.Next(w)); INI.WalkSection(doc, "none", w); ASSERT(~INI.Next(w) & (w.section = ""));
+  ASSERT(~INI.Next(fresh)); INI.Walk(doc, w); ASSERT(INI.Next(w) & INI.Next(w) & ~INI.Next(w) & (w.section = "s") & (w.value = "v") & (w.line = 3))
+END Types;
+
+(* What w comes to, as line:value; with ! for one that is replaced. *)
+PROCEDURE Come(VAR w: INI.Walker): STRING;
+VAR all: STRING;
+BEGIN WHILE INI.Next(w) DO IF w.replaced THEN all := all + "!" END; all := all + (Text.FromInt(w.line) + ":" + w.value + ";") END
+RETURN all
+END Come;
+
+PROCEDURE Repeats;
+VAR doc, none: INI.Document; err: INI.Error; options: INI.Options; w, before: INI.Walker;
+BEGIN
+  INI.Defaults(options); options.lastWins := TRUE; options.mergeSections := TRUE; options.ignoreKeyCase := TRUE;
+  ASSERT(INI.ParseWith("[a]\nx = 1\ny = 9\nX =\n[b]\nx = 8\n[c]\n[a]\nx = 3\n", options, doc, err) = INI.Ok);
+  INI.WalkKey(doc, "a", "X", w); ASSERT((Come(w) = "!2:1;!4:;9:3;") & (w.section = "a") & (w.key = "x") & ~INI.Next(w));
+  INI.WalkKey(doc, "a", "z", w); ASSERT((Come(w) = "") & (w.value = "")); INI.WalkKey(doc, "d", "x", w); ASSERT(Come(w) = "");
+  INI.WalkKey(none, "a", "x", w); ASSERT(Come(w) = ""); INI.WalkSection(none, "", w); ASSERT(Come(w) = ""); INI.Walk(none, w); ASSERT(Come(w) = "");
+  INI.WalkKey(doc, "a", "y", w); ASSERT(Come(w) = "3:9;"); INI.WalkSection(doc, "b", w); ASSERT(Come(w) = "6:8;");
+  INI.WalkSection(doc, "c", w); ASSERT(Come(w) = ""); INI.WalkSection(doc, "d", w); ASSERT(Come(w) = "");
+  (* After the last setting nothing changes. The section c has none. *)
+  INI.Walk(doc, w); ASSERT(Come(w) = "!2:1;!4:;9:3;3:9;6:8;");
+  ASSERT(~INI.Next(w) & (w.section = "b") & (w.key = "x") & (w.value = "8") & (w.line = 6) & ~w.replaced);
+  (* A walk stays with the document as it was. Set changes the last line, Remove takes all. *)
+  INI.Walk(doc, w); ASSERT(INI.Next(w)); before := w;
+  ASSERT(INI.Set(doc, "a", "x", "4") = INI.Ok); ASSERT((Come(w) = "!4:;9:3;3:9;6:8;") & (Come(before) = "!4:;9:3;3:9;6:8;"));
+  INI.WalkKey(doc, "a", "x", w); ASSERT(Come(w) = "!2:1;!4:;9:4;");
+  ASSERT(INI.Remove(doc, "a", "x") = INI.Ok); INI.WalkKey(doc, "a", "x", w); ASSERT(Come(w) = "");
+
+  (* New lines have the form of the first key of the file, also if a later line replaces it or its section is not the first. *)
+  INI.Defaults(options); options.lastWins := TRUE; options.mergeSections := TRUE;
+  ASSERT(INI.ParseWith("a=1\nb=2\na = 3\n", options, doc, err) = INI.Ok);
+  ASSERT(INI.Set(doc, "", "new", "9") = INI.Ok); ASSERT(INI.Format(doc) = "a=1\nb=2\na = 3\nnew=9\n");
+  ASSERT(INI.ParseWith("[a]\n[b]\nx=1\n[a]\ny = 2\n", options, doc, err) = INI.Ok);
+  ASSERT(INI.Set(doc, "b", "z", "9") = INI.Ok); ASSERT(INI.Format(doc) = "[a]\n[b]\nx=1\nz=9\n[a]\ny = 2\n")
+END Repeats;
+
+PROCEDURE Changes;
+VAR doc, before, none: INI.Document; err: INI.Error; options: INI.Options; s: STRING; i: INTEGER;
+BEGIN
+  (* A Document that nothing was read into is an empty file. *)
+  i := 0; ASSERT(~INI.NextSection(none, i, s) & (INI.Format(none) = "") & (INI.Line(none, "a", "k") = 0));
+  ASSERT((INI.GetText(none, "a", "k", s) = INI.Missing) & (INI.Remove(none, "a", "k") = INI.Missing));
+  doc := none; ASSERT(INI.Set(doc, "a", "k", "v") = INI.Ok); ASSERT(INI.Format(doc) = "[a]\nk = v\n");
+  ASSERT(INI.Set(doc, "", "top", "1") = INI.Ok); ASSERT(INI.Set(doc, "b", "k", "") = INI.Ok);
+  ASSERT(INI.Format(doc) = "top = 1\n[a]\nk = v\n\n[b]\nk = \n");
+  ASSERT(INI.Format(none) = "");
+
+  (* A copy keeps its own state. *)
+  before := doc; ASSERT(INI.Remove(doc, "a", "k") = INI.Ok);
+  ASSERT((INI.GetText(before, "a", "k", s) = INI.Ok) & (s = "v") & (INI.GetText(doc, "a", "k", s) = INI.Missing));
+  ASSERT(INI.Format(doc) = "top = 1\n[a]\n\n[b]\nk = \n");
+
+  (* Nothing can put a line in. *)
+  Good("[a]\r\nk=v ; note\r\n; end", doc);
+  ASSERT(INI.Set(doc, "a", "k", "x\n[b]") = INI.Unsupported); ASSERT(INI.Set(doc, "a", "k", "x\r") = INI.Unsupported);
+  ASSERT(INI.Set(doc, "a", "k", "x\0") = INI.Unsupported); ASSERT(INI.Set(doc, "a", "k", " x") = INI.Unsupported);
+  ASSERT(INI.Set(doc, "a", "x = 1\ny", "2") = INI.Unsupported); ASSERT(INI.Set(doc, "a", "x=y", "2") = INI.Unsupported);
+  ASSERT(INI.Set(doc, "a", "", "2") = INI.Unsupported); ASSERT(INI.Set(doc, "a", ";x", "2") = INI.Unsupported);
+  ASSERT(INI.Set(doc, "a", "[x]", "2") = INI.Unsupported); ASSERT(INI.Set(doc, "a]\n[b", "x", "2") = INI.Unsupported);
+  ASSERT(INI.Set(doc, " b", "x", "2") = INI.Unsupported); ASSERT(INI.Set(doc, "b]", "x", "2") = INI.Unsupported);
+  ASSERT(INI.Format(doc) = "[a]\r\nk=v ; note\r\n; end");
+  ASSERT(INI.Set(doc, "a", "k", "v ; note") = INI.Ok); ASSERT(INI.Format(doc) = "[a]\r\nk=v ; note\r\n; end");
+  ASSERT(INI.Set(doc, "a", "k", "w") = INI.Ok); ASSERT(INI.Set(doc, "a", "l", "\"x\"") = INI.Ok);
+  ASSERT(INI.Set(doc, "b", "m", "1") = INI.Ok);
+  ASSERT(INI.Format(doc) = "[a]\r\nk=w\r\nl=\"x\"\r\n; end\r\n\r\n[b]\r\nm=1");
+
+  (* The options stay with the document. *)
+  INI.Defaults(options); options.inlineComments := TRUE; options.unquote := TRUE; options.ignoreKeyCase := TRUE;
+  ASSERT(INI.ParseWith("Path = \"old\" ; note\n", options, doc, err) = INI.Ok);
+  ASSERT(INI.Set(doc, "", "PATH", "a ; b") = INI.Ok); ASSERT(INI.Format(doc) = "Path = \"a ; b\" ; note\n");
+  ASSERT(INI.Set(doc, "", "path", "say \"hi\"") = INI.Ok); ASSERT(INI.Format(doc) = "Path = say \"hi\" ; note\n");
+  ASSERT(INI.Set(doc, "", "path", " it's ") = INI.Ok); ASSERT(INI.Format(doc) = "Path = \" it's \" ; note\n");
+  ASSERT(INI.Set(doc, "", "path", " \"'") = INI.Unsupported);
+  ASSERT((INI.GetText(doc, "", "pAtH", s) = INI.Ok) & (s = " it's "))
+END Changes;
+
+PROCEDURE Limits;
+VAR doc: INI.Document; err: INI.Error; options, wrong: INI.Options; i: INTEGER;
+BEGIN
+  INI.Defaults(options); ASSERT((options.bytes = 4194304) & (options.entries = 100000));
+  options.bytes := 9;
+  ASSERT(INI.ParseWith("[s]\nk = 1", options, doc, err) = INI.Ok);
+  ASSERT(INI.ParseWith("[s]\nk = 12", options, doc, err) = INI.TooLarge);
+  ASSERT((err.line = 0) & (err.offset = -1) & (INI.Explain(err) = "the input is larger than the limit"));
+  ASSERT(INI.Format(doc) = "[s]\nk = 1");
+  ASSERT(INI.Set(doc, "s", "k", "2") = INI.Ok); ASSERT(INI.Set(doc, "s", "k", "12") = INI.TooLarge);
+  ASSERT(INI.Format(doc) = "[s]\nk = 2");
+  options.bytes := 0; ASSERT(INI.ParseWith("", options, doc, err) = INI.Ok);
+  ASSERT(INI.ParseWith(" ", options, doc, err) = INI.TooLarge);
+
+  INI.Defaults(options); options.entries := 3;
+  ASSERT(INI.ParseWith("[s]\nk = 1\nl = 1", options, doc, err) = INI.Ok);
+  ASSERT(INI.Set(doc, "s", "m", "1") = INI.TooLarge); ASSERT(INI.Set(doc, "s", "l", "2") = INI.Ok);
+  ASSERT(INI.ParseWith("[s]\nk = 1\nl = 1\n m = 1", options, doc, err) = INI.TooLarge);
+  ASSERT(INI.Explain(err) = "line 4, column 2: there are more sections and keys than the limit");
+  ASSERT(INI.ParseWith("[s]\nk = 1\nl = 1\n[t]", options, doc, err) = INI.TooLarge);
+  options.lastWins := TRUE;                                       (* every line of a key counts *)
+  ASSERT(INI.ParseWith("[s]\nk = 1\nk = 2", options, doc, err) = INI.Ok);
+  ASSERT(INI.ParseWith("[s]\nk = 1\nk = 2\n k = 3", options, doc, err) = INI.TooLarge);
+  ASSERT(INI.Explain(err) = "line 4, column 2: there are more sections and keys than the limit");
+  options.lastWins := FALSE;
+  options.entries := 1; ASSERT(INI.ParseWith("k = 1", options, doc, err) = INI.TooLarge);   (* its section counts *)
+  options.entries := 0; ASSERT(INI.ParseWith("; note", options, doc, err) = INI.Ok);
+  ASSERT(INI.ParseWith("[s]", options, doc, err) = INI.TooLarge);
+
+  FOR i := 0 TO 3 DO
+    INI.Defaults(wrong);
+    CASE i OF 0: wrong.bytes := -1 | 1: wrong.bytes := INI.MaxBytes + 1 | 2: wrong.entries := -1 | 3: wrong.entries := INI.MaxEntries + 1 END;
+    ASSERT(INI.ParseWith("", wrong, doc, err) = INI.InvalidRange);
+    ASSERT(INI.LoadFileWith("none.ini", wrong, doc, err) = INI.InvalidRange)
+  END;
+  INI.Defaults(options); options.bytes := INI.MaxBytes; options.entries := INI.MaxEntries;
+  ASSERT(INI.ParseWith("", options, doc, err) = INI.Ok)
+END Limits;
+
+PROCEDURE LoadsFiles;
+VAR doc: INI.Document; err: INI.Error; options: INI.Options; report: Files.Report; n, why: INTEGER;
+BEGIN
+  ASSERT(INI.LoadFile("no\n.ini", doc, err) = INI.FileMissing);
+  ASSERT((err.name = "no\n.ini") & (INI.Explain(err) = "no?.ini: the file does not exist"));
+  ASSERT(INI.LoadFile(".", doc, err) = INI.CannotRead); ASSERT(INI.Explain(err) = ".: this is a directory, not a file");
+  ASSERT(Files.WriteText("a.ini", "\u{feff}[s]\r\nport = 1\r\n", report) = IO.Ok);
+  ASSERT(INI.LoadFile("a.ini", doc, err) = INI.Ok);
+  ASSERT((INI.GetInt(doc, "s", "port", n) = INI.Ok) & (n = 1));
+  ASSERT(INI.Set(doc, "s", "port", "2") = INI.Ok);
+  ASSERT(Files.WriteText("a.ini", INI.Format(doc), report) = IO.Ok);
+  ASSERT((INI.LoadFile("a.ini", doc, err) = INI.Ok) & (INI.Format(doc) = "\u{feff}[s]\r\nport = 2\r\n"));
+  INI.Defaults(options); options.bytes := 10;
+  ASSERT(INI.LoadFileWith("a.ini", options, doc, err) = INI.TooLarge);
+  ASSERT(INI.Explain(err) = "a.ini: the input is larger than the limit");
+  ASSERT(Files.WriteText("a.ini", "x", report) = IO.Ok);
+  ASSERT(INI.LoadFile("a.ini", doc, err) = INI.Syntax);
+  ASSERT(INI.Explain(err) = "a.ini, line 1, column 1: expected key = value, a [section] or a comment");
+  ASSERT((INI.GetInt(doc, "s", "port", n) = INI.Ok) & (n = 2));
+  ASSERT(Files.Remove("a.ini", why) = IO.Ok)
+END LoadsFiles;
+
+(* Aa and BB have one hash in the library, and so have all names made of them. They are still different, found, and not slow. *)
+PROCEDURE SameHash;
+VAR doc: INI.Document; err: INI.Error; text, block, name, value: STRING; i, k, bits: INTEGER;
+
+  PROCEDURE Name(bits: INTEGER): STRING;
+  VAR s: STRING; k: INTEGER;
+  BEGIN FOR k := 1 TO 13 DO IF ODD(bits) THEN s := s + "Aa" ELSE s := s + "BB" END; bits := bits DIV 2 END
+  RETURN s + "\u{e9}\u{1f41f}"
+  END Name;
+
+BEGIN
+  FOR i := 0 TO 8191 DO
+    block := block + (Name(i) + "=" + Text.FromInt(i) + "\n"); IF i MOD 100 = 0 THEN text := text + block; block := "" END
+  END;
+  Good(text + block, doc);
+  FOR i := 0 TO 8191 BY 7 DO ASSERT((INI.GetInt(doc, "", Name(i), k) = INI.Ok) & (k = i)) END;
+  bits := 5; name := Name(bits); ASSERT(INI.Line(doc, "", name + "x") + INI.Line(doc, "", "AaBB") = 0);
+  ASSERT(INI.Parse(text + block + name + " = 1", doc, err) = INI.Duplicate); ASSERT(err.firstLine = bits + 1);
+  ASSERT(INI.GetText(doc, "", name, value) = INI.Ok)
+END SameHash;
+
+(* The time in milliseconds since the start. *)
+PROCEDURE Passed(clock: Time.Clock; start: Time.Instant): INTEGER;
+VAR d: Time.Duration;
+BEGIN ASSERT(Time.Since(clock, start, d))
+RETURN Time.InMilliseconds(d)
+END Passed;
+
+(* Files that are made of long names. In each a walk has to take a time that grows with the file, not with its square: the third, of
+   4 MiB, would take hours. 60 seconds are far more than it needs on a slow computer. *)
+PROCEDURE LongNames;
+CONST Most = 60000;
+VAR doc: INI.Document; err: INI.Error; options: INI.Options; w: INI.Walker; clock: Time.Clock; start: Time.Instant;
+  text, name, value: STRING; i, k, keys, count: INTEGER;
+BEGIN
+  Time.System(clock); Time.Now(clock, start);
+  INI.Defaults(options); options.lastWins := TRUE; options.ignoreKeyCase := TRUE; options.mergeSections := TRUE;
+  FOR k := 0 TO 2 DO
+    count := 5000 * LSL(1, 2 * k);
+    (* One section with a long name and many short keys. *)
+    name := Times("n", 40 * count); text := "[" + name + "]\n"; value := "";
+    FOR i := 1 TO count DO value := value + ("k" + Text.FromInt(i) + "=1\n"); IF i MOD 100 = 0 THEN text := text + value; value := "" END END;
+    ASSERT(INI.ParseWith(text, options, doc, err) = INI.Ok);
+    INI.Walk(doc, w); keys := 0; WHILE INI.Next(w) DO INC(keys); ASSERT((LEN(w.section) = 40 * count) & (w.line = keys + 1)); IF keys MOD 100 = 0 THEN ASSERT(Passed(clock, start) < Most) END END;
+    ASSERT(keys = count); INI.WalkSection(doc, name, w); WHILE INI.Next(w) DO DEC(keys) END; ASSERT(keys = 0);
+    ASSERT(Passed(clock, start) < Most);
+    FOR i := 1 TO 10 DO ASSERT((INI.GetText(doc, name, "K7", value) = INI.Ok) & (value = "1") & (INI.Line(doc, name, "k7") = 8)) END;
+    (* One long key again and again, and one short key many times. *)
+    ASSERT(INI.ParseWith(Times(Times("n", 4 * count) + "=1\n", 10), options, doc, err) = INI.Ok);
+    INI.WalkKey(doc, "", Times("N", 4 * count), w); WHILE INI.Next(w) DO INC(keys) END; ASSERT((keys = 10) & (LEN(w.key) = 4 * count));
+    ASSERT(INI.ParseWith("[" + name + "]\n" + Times("k=1\n", count), options, doc, err) = INI.Ok);
+    INI.WalkKey(doc, name, "k", w); WHILE INI.Next(w) DO INC(keys) END; ASSERT(keys = 10 + count);
+    ASSERT(Passed(clock, start) < Most)
+  END
+END LongNames;
+
+(* Names in order are the worst for a tree without balance. Repeated keys must
+   not make a removal slow. *)
+PROCEDURE Hostile;
+VAR doc: INI.Document; err: INI.Error; options: INI.Options; w: INI.Walker; text, block: STRING; i, n: INTEGER;
+BEGIN
+  FOR i := 1 TO 20000 DO
+    block := block + ("k" + Text.FromInt(100000 + i) + "=" + Text.FromInt(i) + "\n");
+    IF i MOD 100 = 0 THEN text := text + block; block := "" END
+  END;
+  Good(text, doc);
+  FOR i := 1 TO 20000 BY 97 DO ASSERT((INI.GetInt(doc, "", "k" + Text.FromInt(100000 + i), n) = INI.Ok) & (n = i)) END;
+  INI.Defaults(options); options.lastWins := TRUE; text := "";
+  FOR i := 1 TO 200 DO block := block + "k=1\n" END;
+  FOR i := 1 TO 200 DO text := text + block END;
+  ASSERT((INI.ParseWith(text, options, doc, err) = INI.Ok) & (INI.Line(doc, "", "k") = 40000)); i := 0;
+  INI.WalkKey(doc, "", "k", w); WHILE INI.Next(w) DO INC(i); ASSERT((w.value = "1") & (w.line = i)) END; ASSERT(i = 40000);
+  ASSERT((INI.Remove(doc, "", "k") = INI.Ok) & (INI.Format(doc) = ""))
+END Hostile;
+
+PROCEDURE main(): INTEGER;
+BEGIN Secrets; Messages; EveryByte; Types; Repeats; Changes; Limits; LoadsFiles; Hostile; SameHash; LongNames
+RETURN 0
+END main;
+END Main.

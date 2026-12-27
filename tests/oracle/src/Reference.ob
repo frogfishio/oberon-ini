@@ -1,0 +1,325 @@
+MODULE Reference;
+(* A second reader of the dialect that the README describes, and a model of Set and
+   Remove, to compare @oberon/ini with. It shares no code with the library: it cuts
+   the text into lines, looks at each line alone, keeps everything in lists, and
+   makes a change by trying it and reading the file again. Slow and small.
+   tests/oracle checks it against stored answers of a third reader. *)
+IMPORT Text;
+
+CONST
+  (* The options, one bit each. *)
+  Fold = 1; Merge = 2; Last = 4; Colon = 8; Inline = 16; Unquote = 32; Bare = 64;
+  Lines = 200;
+  (* Kinds of lines. *)
+  Bad = 0; Nothing = 1; Header = 2; Key = 3;
+  Mark = "\u{feff}";
+  CannotHold = "an INI file cannot hold this name or value";
+
+TYPE
+  (* A line in three parts: what is before from, the value with its quotes, and the
+     rest. Without a separator there is no value. *)
+  Line = RECORD kind, from, end: INTEGER; separated: BOOLEAN; name, value: STRING END;
+  Section = RECORD name: STRING; line: INTEGER END;
+  Entry = RECORD section: INTEGER; name, spelled, value, all: STRING; first, line, times: INTEGER END;   (* first: the line where it is met first. *)
+  Document* = RECORD
+    error*: STRING;                                       (* "syntax 3", or "". *)
+    sectionCount, count: INTEGER;
+    sections: ARRAY Lines OF Section; entries: ARRAY Lines OF Entry        (* Section 0 is what stands before all headers. *)
+  END;
+  Text0 = RECORD n: INTEGER; mark: BOOLEAN; line: ARRAY Lines OF STRING END;       (* Each with its line end. *)
+
+PROCEDURE Has(bits, option: INTEGER): BOOLEAN;
+RETURN ODD(bits DIV option)
+END Has;
+
+PROCEDURE Part(s: STRING; from, end: INTEGER): STRING;
+VAR part: STRING;
+BEGIN ASSERT(Text.Substr(s, from, end - from, part))
+RETURN part
+END Part;
+
+PROCEDURE IsBlank(c: CHAR): BOOLEAN;
+RETURN (c = " ") OR (c = "\t")
+END IsBlank;
+
+PROCEDURE IsNote(c: CHAR): BOOLEAN;
+RETURN (c = ";") OR (c = "#")
+END IsNote;
+
+(* Without the blanks at both ends. *)
+PROCEDURE Trimmed(s: STRING): STRING;
+VAR from, end: INTEGER;
+BEGIN
+  from := 0; end := LEN(s); WHILE (from < end) & IsBlank(s[from]) DO INC(from) END; WHILE (end > from) & IsBlank(s[end - 1]) DO DEC(end) END
+RETURN Part(s, from, end)
+END Trimmed;
+
+PROCEDURE Folded(s: STRING; bits: INTEGER): STRING;
+BEGIN IF Has(bits, Fold) THEN s := Text.LowerASCII(s) END
+RETURN s
+END Folded;
+
+(* The end of a quoted value that starts at from, if nothing but a comment follows it.
+   0 if it is not one. *)
+PROCEDURE QuotedEnd(s: STRING; from, bits: INTEGER): INTEGER;
+VAR i, end: INTEGER;
+BEGIN
+  end := 0;
+  IF Has(bits, Unquote) & (from < LEN(s)) & ((s[from] = "\"") OR (s[from] = "'")) THEN
+    i := from + 1; WHILE (i < LEN(s)) & (s[i] # s[from]) DO INC(i) END;
+    IF i < LEN(s) THEN
+      end := i + 1; i := end; WHILE (i < LEN(s)) & IsBlank(s[i]) DO INC(i) END;
+      IF (i < LEN(s)) & ~(Has(bits, Inline) & (i > end) & IsNote(s[i])) THEN end := 0 END
+    END
+  END
+RETURN end
+END QuotedEnd;
+
+(* s has no line end. *)
+PROCEDURE Look(s: STRING; bits: INTEGER; VAR line: Line);
+VAR first, stop, i, close: INTEGER;
+BEGIN
+  line.kind := Bad; line.name := ""; line.value := ""; line.separated := FALSE; line.from := 0; line.end := 0; first := 0; stop := LEN(s);
+  WHILE (first < stop) & IsBlank(s[first]) DO INC(first) END;
+  IF ~Text.Contains(s, "\0") & ~Text.Contains(s, "\r") THEN
+    IF (first = stop) OR IsNote(s[first]) THEN line.kind := Nothing
+    ELSE
+      IF Has(bits, Inline) THEN FOR i := stop - 1 TO first + 1 BY -1 DO IF IsNote(s[i]) & IsBlank(s[i - 1]) THEN stop := i - 1 END END END;
+      IF s[first] = "[" THEN
+        close := first; WHILE (close < stop) & (s[close] # "]") DO INC(close) END;
+        IF close < stop THEN
+          line.name := Trimmed(Part(s, first + 1, close)); IF (line.name # "") & (Trimmed(Part(s, close + 1, stop)) = "") THEN line.kind := Header END
+        END
+      ELSE
+        i := first; WHILE (i < stop) & (s[i] # "=") & ~(Has(bits, Colon) & (s[i] = ":")) DO INC(i) END;
+        line.name := Trimmed(Part(s, first, i)); line.separated := i < stop;
+        IF line.separated THEN
+          INC(i); line.from := i; WHILE (line.from < LEN(s)) & IsBlank(s[line.from]) DO INC(line.from) END;
+          line.end := QuotedEnd(s, line.from, bits);
+          IF line.end > 0 THEN line.value := Part(s, line.from + 1, line.end - 1)
+          ELSE
+            line.value := Trimmed(Part(s, i, stop)); IF line.value = "" THEN line.from := i END; line.end := line.from + LEN(line.value)
+          END;
+          IF line.name # "" THEN line.kind := Key END
+        ELSIF Has(bits, Bare) THEN line.kind := Key; WHILE IsBlank(s[stop - 1]) DO DEC(stop) END; line.from := stop; line.end := stop END
+      END
+    END
+  END
+END Look;
+
+PROCEDURE Split(s: STRING; VAR t: Text0);
+VAR i, from: INTEGER;
+BEGIN
+  t.n := 0; t.mark := Text.StartsWith(s, Mark); from := ORD(t.mark);
+  FOR i := from TO LEN(s) - 1 DO IF s[i] = "\n" THEN t.line[t.n] := Part(s, from, i + 1); INC(t.n); from := i + 1 END END;
+  IF from < LEN(s) THEN t.line[t.n] := Part(s, from, LEN(s)); INC(t.n) END
+END Split;
+
+(* Without its line end. *)
+PROCEDURE Body(s: STRING): STRING;
+VAR end: INTEGER;
+BEGIN end := LEN(s); IF Text.EndsWith(s, "\n") THEN DEC(end); IF (end > 0) & (s[end - 1] = "\r") THEN DEC(end) END END
+RETURN Part(s, 0, end)
+END Body;
+
+PROCEDURE Quote*(s: STRING): STRING;
+VAR out: STRING; i, c: INTEGER;
+BEGIN
+  FOR i := 0 TO LEN(s) - 1 DO
+    c := ORD(s[i]); IF (c >= 32) & (c <= 126) & (c # 34) & (c # 92) THEN out := out + STR(s[i]) ELSE out := out + ("\\" + Text.FromIntBase(c, 16) + ";") END
+  END
+RETURN "\"" + out + "\""
+END Quote;
+
+PROCEDURE FindSection(doc: Document; name: STRING): INTEGER;
+VAR i, found: INTEGER;
+BEGIN found := -1; FOR i := 0 TO doc.sectionCount - 1 DO IF doc.sections[i].name = name THEN found := i END END
+RETURN found
+END FindSection;
+
+PROCEDURE FindEntry(doc: Document; section: INTEGER; name: STRING): INTEGER;
+VAR i, found: INTEGER;
+BEGIN found := -1; FOR i := 0 TO doc.count - 1 DO IF (doc.entries[i].section = section) & (doc.entries[i].name = name) THEN found := i END END
+RETURN found
+END FindEntry;
+
+PROCEDURE ReadText(s: STRING; bits: INTEGER; VAR doc: Document);
+VAR t: Text0; line: Line; i, at, section: INTEGER; error: STRING;
+BEGIN
+  Split(s, t); doc.error := ""; doc.sectionCount := 1; doc.count := 0; doc.sections[0].name := ""; doc.sections[0].line := 0; section := 0; i := 0;
+  WHILE (doc.error = "") & (i < t.n) DO
+    Look(Body(t.line[i]), bits, line); INC(i); error := "";
+    IF line.kind = Bad THEN error := "syntax "
+    ELSIF line.kind = Header THEN
+      at := FindSection(doc, line.name);
+      IF at < 0 THEN at := doc.sectionCount; INC(doc.sectionCount); doc.sections[at].name := line.name; doc.sections[at].line := i
+      ELSIF ~Has(bits, Merge) THEN error := "duplicate " END;
+      section := at
+    ELSIF line.kind = Key THEN
+      at := FindEntry(doc, section, Folded(line.name, bits));
+      IF at < 0 THEN
+        at := doc.count; INC(doc.count); doc.entries[at].section := section; doc.entries[at].name := Folded(line.name, bits); doc.entries[at].all := ""; doc.entries[at].first := i; doc.entries[at].times := 0
+      ELSIF ~Has(bits, Last) THEN error := "duplicate " END;
+      doc.entries[at].spelled := line.name; doc.entries[at].value := line.value; doc.entries[at].line := i; INC(doc.entries[at].times);
+      doc.entries[at].all := doc.entries[at].all + Quote(line.value) + ";"
+    END;
+    IF error # "" THEN doc.error := error + Text.FromInt(i) END
+  END
+END ReadText;
+
+(* The characters of UTF-8, by the table in RFC 3629, or the number of the line with
+   the first byte that is not. *)
+PROCEDURE Decoded(data: BYTES; VAR line: INTEGER): STRING;
+VAR s: STRING; i, k, b, n, c, low, high: INTEGER; good: BOOLEAN;
+BEGIN
+  i := 0; line := 1; good := TRUE;
+  WHILE good & (i < LEN(data)) DO
+    b := data[i]; n := 0; c := b; low := 80H; high := 0BFH;
+    IF (b >= 0C2H) & (b < 0E0H) THEN n := 1; c := b - 0C0H
+    ELSIF (b >= 0E0H) & (b < 0F0H) THEN n := 2; c := b - 0E0H; IF b = 0E0H THEN low := 0A0H ELSIF b = 0EDH THEN high := 9FH END
+    ELSIF (b >= 0F0H) & (b < 0F5H) THEN n := 3; c := b - 0F0H; IF b = 0F0H THEN low := 90H ELSIF b = 0F4H THEN high := 8FH END
+    ELSE good := b < 80H END;
+    FOR k := 1 TO n DO
+      good := good & (i + k < LEN(data)); IF good THEN b := data[i + k]; good := (b >= low) & (b <= high); c := 64 * c + b - 80H END; low := 80H; high := 0BFH
+    END;
+    IF good THEN s := s + STR(CHR(c)); INC(i, n + 1); IF c = 10 THEN INC(line) END END
+  END;
+  IF good THEN line := 0 END
+RETURN s
+END Decoded;
+
+(* The text is what it holds, if it is UTF-8. *)
+PROCEDURE Read*(data: BYTES; bits: INTEGER; VAR text: STRING; VAR doc: Document);
+VAR bad: INTEGER;
+BEGIN text := Decoded(data, bad); IF bad > 0 THEN doc.error := "utf8 " + Text.FromInt(bad) ELSE ReadText(text, bits, doc) END
+END Read;
+
+(* Everything in it: ["section"@line]"key"="value"@line and a blank, with all values
+   in { } if there are more. Or the error. *)
+PROCEDURE Shown*(doc: Document): STRING;
+VAR s: STRING; i, k: INTEGER; empty: BOOLEAN;
+BEGIN
+  s := doc.error;
+  IF s = "" THEN
+    FOR i := 0 TO doc.sectionCount - 1 DO
+      empty := TRUE;
+      FOR k := 0 TO doc.count - 1 DO
+        IF doc.entries[k].section = i THEN
+          IF empty THEN s := s + "[" + Quote(doc.sections[i].name) + "@" + Text.FromInt(doc.sections[i].line) + "]"; empty := FALSE END;
+          s := s + Quote(doc.entries[k].spelled) + "=" + Quote(doc.entries[k].value) + "@" + Text.FromInt(doc.entries[k].line);
+          IF doc.entries[k].times > 1 THEN s := s + "{" + doc.entries[k].all + "}" END; s := s + " "
+        END
+      END;
+      IF empty & (i > 0) THEN s := s + "[" + Quote(doc.sections[i].name) + "@" + Text.FromInt(doc.sections[i].line) + "]" END
+    END
+  END
+RETURN s
+END Shown;
+
+(* One of its keys, or of its sections if none. key is "" then. *)
+PROCEDURE Known*(doc: Document; draw: INTEGER; VAR section, key: STRING);
+BEGIN
+  section := ""; key := "";
+  IF doc.count > 0 THEN draw := draw MOD doc.count; section := doc.sections[doc.entries[draw].section].name; key := doc.entries[draw].spelled
+  ELSE section := doc.sections[draw MOD doc.sectionCount].name END
+END Known;
+
+(* ---- Set and Remove ---- *)
+
+PROCEDURE All(t: Text0): STRING;
+VAR s: STRING; i: INTEGER;
+BEGIN IF t.mark THEN s := Mark END; FOR i := 0 TO t.n - 1 DO s := s + t.line[i] END
+RETURN s
+END All;
+
+PROCEDURE Insert(VAR t: Text0; at: INTEGER; line: STRING);
+VAR i: INTEGER;
+BEGIN FOR i := t.n TO at + 1 BY -1 DO t.line[i] := t.line[i - 1] END; t.line[at] := line; INC(t.n)
+END Insert;
+
+(* Whether new is old with that value for the key, and nothing else. *)
+PROCEDURE IsThat(old, new: Document; section, name, spelled, value: STRING): BOOLEAN;
+VAR i, k, at, added: INTEGER; same: BOOLEAN; s: STRING;
+BEGIN
+  same := new.error = ""; added := ORD(FindSection(old, section) < 0); same := same & (new.sectionCount = old.sectionCount + added);
+  FOR i := 0 TO old.sectionCount - 1 DO same := same & (new.sections[i].name = old.sections[i].name) END;
+  IF same THEN
+    same := (added = 0) OR (new.sections[old.sectionCount].name = section); k := 0;
+    FOR i := 0 TO old.count - 1 DO
+      s := old.sections[old.entries[i].section].name; at := FindEntry(new, FindSection(new, s), old.entries[i].name);
+      IF at < 0 THEN same := FALSE
+      ELSIF (s = section) & (old.entries[i].name = name) THEN k := 1
+      ELSE same := same & (new.entries[at].spelled = old.entries[i].spelled) & (new.entries[at].value = old.entries[i].value) END
+    END;
+    at := FindEntry(new, FindSection(new, section), name);
+    same := same & (new.count = old.count + 1 - k) & (at >= 0);
+    IF same THEN same := (new.entries[at].spelled = spelled) & (new.entries[at].value = value) END
+  END
+RETURN same
+END IsThat;
+
+(* What Set gives, or for remove Remove: the file in quotes, or why there is none. *)
+PROCEDURE Changed*(text: STRING; doc: Document; bits: INTEGER; remove: BOOLEAN; section, key, value: STRING): STRING;
+VAR t, new: Text0; line: Line; got: Document; result, name, spelled, eol, equals, now, form, head, body: STRING; at, old, i, k, try: INTEGER; done, opened, own: BOOLEAN;
+BEGIN
+  Split(text, t); name := Folded(key, bits); at := FindSection(doc, section); old := -1; IF at >= 0 THEN old := FindEntry(doc, at, name) END;
+  spelled := key; IF old >= 0 THEN spelled := doc.entries[old].spelled END; result := CannotHold;
+  IF remove THEN
+    IF old < 0 THEN result := "there is no such section or key"
+    ELSE
+      new := t; new.n := 0; now := "";
+      FOR i := 0 TO t.n - 1 DO
+        Look(Body(t.line[i]), bits, line); IF line.kind = Header THEN now := line.name END;
+        IF ~((line.kind = Key) & (now = section) & (Folded(line.name, bits) = name)) THEN new.line[new.n] := t.line[i]; INC(new.n) END
+      END;
+      (* What is a letter of a name would become the mark of the file. *)
+      IF t.mark OR (new.n = 0) OR ~Text.StartsWith(new.line[0], Mark) THEN result := Quote(All(new)) END
+    END
+  ELSIF (old >= 0) & (doc.entries[old].value = value) THEN result := Quote(text)
+  ELSE
+    eol := "\n"; IF (t.n > 0) & Text.EndsWith(t.line[0], "\r\n") THEN eol := "\r\n" END;
+    (* As the first key of the file is written: entries are in the order in which they are met. *)
+    equals := " = ";
+    IF doc.count > 0 THEN
+      body := Body(t.line[doc.entries[0].first - 1]); Look(body, bits, line);
+      IF line.separated THEN
+        i := line.from; WHILE (i > 0) & IsBlank(body[i - 1]) DO DEC(i) END;            (* After the separator. *)
+        IF (i >= 2) & ~IsBlank(body[i - 2]) & ((i = LEN(body)) OR ~IsBlank(body[i])) THEN equals := "=" END
+      END
+    END;
+    try := 0; done := FALSE;
+    WHILE ~done & (try < 4) DO
+      form := value; IF try = 2 THEN form := "\"" + value + "\"" ELSIF try = 3 THEN form := "'" + value + "'" END;
+      new := t; own := try # 0;
+      IF old >= 0 THEN
+        i := doc.entries[old].line - 1; body := Body(t.line[i]); Look(body, bits, line); head := Part(t.line[i], 0, line.from);
+        IF ~line.separated THEN head := head + equals
+        ELSIF (line.end = line.from) & (line.from >= 2) & IsBlank(body[line.from - 2]) THEN head := head + " " END;
+        (* First with the quotes that it has. *)
+        IF (try = 0) & Has(bits, Unquote) & (line.end - line.from > 1) & ((body[line.from] = "\"") OR (body[line.from] = "'")) & (body[line.end - 1] = body[line.from]) &
+           ~Text.Contains(Part(body, line.from + 1, line.end - 1), STR(body[line.from])) THEN
+          form := STR(body[line.from]) + value + STR(body[line.from]); own := TRUE
+        END;
+        new.line[i] := head + form + Part(t.line[i], line.end, LEN(t.line[i]))
+      ELSIF own THEN
+        k := 0; now := "";
+        IF at < 0 THEN k := t.n
+        ELSE
+          FOR i := 0 TO t.n - 1 DO
+            Look(Body(t.line[i]), bits, line); IF line.kind = Header THEN now := line.name END; IF (now = section) & (line.kind # Nothing) THEN k := i + 1 END
+          END
+        END;
+        opened := (k > 0) & ~Text.EndsWith(t.line[k - 1], "\n"); IF opened THEN new.line[k - 1] := new.line[k - 1] + eol END;
+        IF at < 0 THEN
+          IF (t.n > 0) & (Trimmed(Body(new.line[t.n - 1])) # "") THEN Insert(new, k, eol); INC(k) END;
+          Insert(new, k, "[" + section + "]" + eol); INC(k)
+        END;
+        head := key + equals + form; IF ~opened THEN head := head + eol END; Insert(new, k, head)
+      END;
+      IF own THEN ReadText(All(new), bits, got); IF IsThat(doc, got, section, name, spelled, value) THEN result := Quote(All(new)); done := TRUE END END;
+      INC(try)
+    END
+  END
+RETURN result
+END Changed;
+END Reference.

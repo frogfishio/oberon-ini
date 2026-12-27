@@ -1,0 +1,1763 @@
+MODULE Cases;
+(* 420 files and what a third reader said about each: configparser of Python 3.14,
+   set up for this dialect. And 420 changes and what a line-by-line model gave. The
+   answers were stored here in 2026. Some files were written by hand, the others
+   made from a seed. *)
+
+TYPE
+  Check* = PROCEDURE (bits: INTEGER; text, want: STRING);
+  Change* = PROCEDURE (bits: INTEGER; text: STRING; op: INTEGER; section, key, value, want: STRING);
+
+PROCEDURE Cases0(Case: Check; Edit: Change);
+BEGIN
+  Case(0, "",
+       "");
+  Case(0, "\n",
+       "");
+  Case(0, "\u{d}\n",
+       "");
+  Case(0, " ",
+       "");
+  Case(0, "\u{feff}",
+       "");
+  Case(0, "\u{feff}\u{feff}a=1",
+       "[\"\"@0]\"\\feff;a\"=\"1\"@1 ");
+  Case(0, "a=1",
+       "[\"\"@0]\"a\"=\"1\"@1 ");
+  Case(0, "[a]",
+       "[\"a\"@1]");
+  Case(0, "[a]\n[a]",
+       "duplicate 2");
+  Case(0, "[a]\nx=1\n[b]\n[a]\nX=2",
+       "duplicate 4");
+  Case(0, "a=1\nA=2\na=3",
+       "duplicate 3");
+  Case(0, "a",
+       "syntax 1");
+  Case(0, "a b",
+       "syntax 1");
+  Case(0, "=1",
+       "syntax 1");
+  Case(0, " = 1",
+       "syntax 1");
+  Case(0, ":1",
+       "syntax 1");
+  Case(0, "[]",
+       "syntax 1");
+  Case(0, "[ ]",
+       "syntax 1");
+  Case(0, "[a",
+       "syntax 1");
+  Case(0, "[a]]",
+       "syntax 1");
+  Case(0, "[[a]]",
+       "syntax 1");
+  Case(0, "[a]x",
+       "syntax 1");
+  Case(0, "[a] ; x",
+       "syntax 1");
+  Case(0, "[a ; b]",
+       "[\"a ; b\"@1]");
+  Case(0, "a = \"x ; y\" ; z",
+       "[\"\"@0]\"a\"=\"\\22;x ; y\\22; ; z\"@1 ");
+  Case(0, "a = 'x ; y'",
+       "[\"\"@0]\"a\"=\"'x ; y'\"@1 ");
+  Case(0, "a = \"x",
+       "[\"\"@0]\"a\"=\"\\22;x\"@1 ");
+  Case(0, "a = \"x\"y\"",
+       "[\"\"@0]\"a\"=\"\\22;x\\22;y\\22;\"@1 ");
+  Case(0, "a = \"",
+       "[\"\"@0]\"a\"=\"\\22;\"@1 ");
+  Case(0, "a = \"\"",
+       "[\"\"@0]\"a\"=\"\\22;\\22;\"@1 ");
+  Case(0, "a = \"x\";y",
+       "[\"\"@0]\"a\"=\"\\22;x\\22;;y\"@1 ");
+  Case(0, "a = \"x\" y",
+       "[\"\"@0]\"a\"=\"\\22;x\\22; y\"@1 ");
+  Case(0, "a = ;x",
+       "[\"\"@0]\"a\"=\";x\"@1 ");
+  Case(0, "a =;x",
+       "[\"\"@0]\"a\"=\";x\"@1 ");
+  Case(0, "a ;= 1",
+       "[\"\"@0]\"a ;\"=\"1\"@1 ");
+  Case(0, "a : b = c",
+       "[\"\"@0]\"a : b\"=\"c\"@1 ");
+  Case(0, "a = b : c",
+       "[\"\"@0]\"a\"=\"b : c\"@1 ");
+  Case(0, "a=1\u{d}",
+       "syntax 1");
+  Case(0, "a=1\u{d}b=2",
+       "syntax 1");
+  Case(0, "a=1\u{d}\u{d}\n",
+       "syntax 1");
+  Case(0, ";\u{d}",
+       "syntax 1");
+  Case(0, ";\u{0}",
+       "syntax 1");
+  Case(0, "a==",
+       "[\"\"@0]\"a\"=\"=\"@1 ");
+  Case(0, "a = \u{a0}",
+       "[\"\"@0]\"a\"=\"\\a0;\"@1 ");
+  Case(0, "\u{a0}",
+       "syntax 1");
+  Case(0, "[\u{a0}]",
+       "[\"\\a0;\"@1]");
+  Case(0, "a=1\n  b\n",
+       "syntax 2");
+  Case(0, "a=1\n  b=2\n",
+       "[\"\"@0]\"a\"=\"1\"@1 \"b\"=\"2\"@2 ");
+  Case(0, "  [a]\n  b=2",
+       "[\"a\"@1]\"b\"=\"2\"@2 ");
+  Case(127, "",
+       "")
+END Cases0;
+
+PROCEDURE Cases1(Case: Check; Edit: Change);
+BEGIN
+  Case(127, "\n",
+       "");
+  Case(127, "\u{d}\n",
+       "");
+  Case(127, " ",
+       "");
+  Case(127, "\u{feff}",
+       "");
+  Case(127, "\u{feff}\u{feff}a=1",
+       "[\"\"@0]\"\\feff;a\"=\"1\"@1 ");
+  Case(127, "a=1",
+       "[\"\"@0]\"a\"=\"1\"@1 ");
+  Case(127, "[a]",
+       "[\"a\"@1]");
+  Case(127, "[a]\n[a]",
+       "[\"a\"@1]");
+  Case(127, "[a]\nx=1\n[b]\n[a]\nX=2",
+       "[\"a\"@1]\"X\"=\"2\"@5{\"1\";\"2\";} [\"b\"@3]");
+  Case(127, "a=1\nA=2\na=3",
+       "[\"\"@0]\"a\"=\"3\"@3{\"1\";\"2\";\"3\";} ");
+  Case(127, "a",
+       "[\"\"@0]\"a\"=\"\"@1 ");
+  Case(127, "a b",
+       "[\"\"@0]\"a b\"=\"\"@1 ");
+  Case(127, "=1",
+       "syntax 1");
+  Case(127, " = 1",
+       "syntax 1");
+  Case(127, ":1",
+       "syntax 1");
+  Case(127, "[]",
+       "syntax 1");
+  Case(127, "[ ]",
+       "syntax 1");
+  Case(127, "[a",
+       "syntax 1");
+  Case(127, "[a]]",
+       "syntax 1");
+  Case(127, "[[a]]",
+       "syntax 1");
+  Case(127, "[a]x",
+       "syntax 1");
+  Case(127, "[a] ; x",
+       "[\"a\"@1]");
+  Case(127, "[a ; b]",
+       "syntax 1");
+  Case(127, "a = \"x ; y\" ; z",
+       "[\"\"@0]\"a\"=\"x ; y\"@1 ");
+  Case(127, "a = 'x ; y'",
+       "[\"\"@0]\"a\"=\"x ; y\"@1 ");
+  Case(127, "a = \"x",
+       "[\"\"@0]\"a\"=\"\\22;x\"@1 ");
+  Case(127, "a = \"x\"y\"",
+       "[\"\"@0]\"a\"=\"\\22;x\\22;y\\22;\"@1 ");
+  Case(127, "a = \"",
+       "[\"\"@0]\"a\"=\"\\22;\"@1 ");
+  Case(127, "a = \"\"",
+       "[\"\"@0]\"a\"=\"\"@1 ");
+  Case(127, "a = \"x\";y",
+       "[\"\"@0]\"a\"=\"\\22;x\\22;;y\"@1 ");
+  Case(127, "a = \"x\" y",
+       "[\"\"@0]\"a\"=\"\\22;x\\22; y\"@1 ");
+  Case(127, "a = ;x",
+       "[\"\"@0]\"a\"=\"\"@1 ");
+  Case(127, "a =;x",
+       "[\"\"@0]\"a\"=\";x\"@1 ");
+  Case(127, "a ;= 1",
+       "[\"\"@0]\"a\"=\"\"@1 ");
+  Case(127, "a : b = c",
+       "[\"\"@0]\"a\"=\"b = c\"@1 ");
+  Case(127, "a = b : c",
+       "[\"\"@0]\"a\"=\"b : c\"@1 ");
+  Case(127, "a=1\u{d}",
+       "syntax 1");
+  Case(127, "a=1\u{d}b=2",
+       "syntax 1");
+  Case(127, "a=1\u{d}\u{d}\n",
+       "syntax 1");
+  Case(127, ";\u{d}",
+       "syntax 1");
+  Case(127, ";\u{0}",
+       "syntax 1");
+  Case(127, "a==",
+       "[\"\"@0]\"a\"=\"=\"@1 ");
+  Case(127, "a = \u{a0}",
+       "[\"\"@0]\"a\"=\"\\a0;\"@1 ");
+  Case(127, "\u{a0}",
+       "[\"\"@0]\"\\a0;\"=\"\"@1 ");
+  Case(127, "[\u{a0}]",
+       "[\"\\a0;\"@1]");
+  Case(127, "a=1\n  b\n",
+       "[\"\"@0]\"a\"=\"1\"@1 \"b\"=\"\"@2 ");
+  Case(127, "a=1\n  b=2\n",
+       "[\"\"@0]\"a\"=\"1\"@1 \"b\"=\"2\"@2 ");
+  Case(127, "  [a]\n  b=2",
+       "[\"a\"@1]\"b\"=\"2\"@2 ");
+  Case(0, "c=  [a]\u{feff}\u{7f}\t\n[a a=\"'[a] # \"x'\";x\n\n #\n  A\t= \n; note\n",
+       "syntax 2");
+  Case(8, "  a:b=\t8080 \n\t[  c]  \n[ A ]\n\"a\"",
+       "syntax 4")
+END Cases1;
+
+PROCEDURE Cases2(Case: Check; Edit: Change);
+BEGIN
+  Case(28, " \n\t[A]\t ; note\n\t[ \u{1f41f}] ; note\n\tc=\u{e9}[a]\u{c}\u{1f}\n\n  a\t=  \u{1f41f}\u{2028}%'\u{c}",
+       "[\"A\"@2][\"\\1f41f;\"@3]\"c\"=\"\\e9;[a]\\c;\\1f;\"@4 \"a\"=\"\\1f41f;\\2028;%'\\c;\"@6 ");
+  Case(0, "\u{feff}\tc= =\t \n\tA= yes\n\t[a]\t\n\n#\u{e9}\n\u{e9}=  ':\t\\\t' \n  a:b=  \"\"\n",
+       "[\"\"@0]\"c\"=\"=\"@1 \"A\"=\"yes\"@2 [\"a\"@3]\"\\e9;\"=\"':\\9;\\5c;\\9;'\"@6 \"a:b\"=\"\\22;\\22;\"@7 ");
+  Case(16, "[a  ]\nk\u{e9}\t=  \n\tc ",
+       "syntax 3");
+  Case(64, "a\t=\t\"\"a\"\n [ \nb=\"=\\K note\t\nA=\t\u{feff}\n[  a]\t\n",
+       "syntax 2");
+  Case(0, "\u{fedd}\n",
+       "syntax 1");
+  Case(0, "a]=\t\u{feff}[a]\t\u{d}\n\u{0}  c =\\n\t\u{1f41f} ;\u{feff};\t\u{d}\n\t\u{d}\n[A]\u{d}\nb\t=''[a] ;\"'\u{d}\n \u{d}\n c =  \\\u{7f}\\\u{c}\u{a0}\u{d}\n[\tb  ]\u{d}\na] =   %(a)s",
+       "syntax 2");
+  Case(32, "\t[ c] ; note\n#",
+       "syntax 1");
+  Case(114, "\tc= x \n [\tc] b\nx;y  =%(a)s\u{e9}\u{1f}% \n  c\t:'\u{c}'' \"\t",
+       "syntax 2");
+  Case(2, "\t# a = 1\nx;y  :  '#' \"\n  \n\n  A= \"\u{c}\" \"\t\n[ c] b",
+       "syntax 2");
+  Case(0, " # [a]\na=\u{7f}\t\u{feff}b c\\n'  \n  ",
+       "[\"\"@0]\"a\"=\"\\7f;\\9;\\feff;b c\\5c;n'\"@2 ");
+  Case(4, " aa",
+       "syntax 1");
+  Case(0, "[b ]\n\ta]\t= ;\nA9 \t\"\u{1f41f};a\t\n\tc=\n\u{c9}  = '%(a)sa\"''\t\na\t=\t\u{e9}\\n\t##\u{1f}\n",
+       "syntax 3");
+  Case(4, "\tA=yes  \n\n  a]\n c  =\u{1f41f}''  \n  [ c\t] b\n  [ \u{1f41f}]",
+       "syntax 3");
+  Case(13, "\t[%(a)s\t]\t\n# [a]\n%(a)s =\"\\\\n=\"\n \n c  :\" \" ; note\u{d}\na=  1\t\u{d}\n  c\t:  \"\u{e9}\u{85}\" \"\n",
+       "[\"%(a)s\"@1]\"%(a)s\"=\"\\22;\\5c;\\5c;n=\\22;\"@3 \"c\"=\"\\22;\\e9;\\85;\\22; \\22;\"@7{\"\\22; \\22; ; note\";\"\\22;\\e9;\\85;\\22; \\22;\";} \"a\"=\"1\"@6 ");
+  Case(49, "  b=\t'\\n # x%(a)s\u{85}\u{7f}\nb\t",
+       "syntax 2");
+  Case(0, "\u{d}\n \u{d}\n  %(a)s=\u{1f41f}\u{2028}\\n=[a]  \u{d}\nc =\"\";x \u{d}\n[b ]  \u{d}\n  \u{e9}  = '='\u{d}\n\t[k\u{e9}]\t\u{d}\nb  = \"\"\u{c}\\n\"",
+       "[\"\"@0]\"%(a)s\"=\"\\1f41f;\\2028;\\5c;n=[a]\"@3 \"c\"=\"\\22;\\22;;x\"@4 [\"b\"@5]\"\\e9;\"=\"'='\"@6 [\"k\\e9;\"@7]\"b\"=\"\\22;\\22;\\c;\\5c;n\\22;\"@8 ");
+  Case(0, "  #\u{e9}\n  ;\u{e9}\u{d}\n \u{e9} =\t\u{d}\n  [A  ]\t\u{d}\nDEFAULT= ;[a]\t\n",
+       "[\"\"@0]\"\\e9;\"=\"\"@3 [\"A\"@4]\"DEFAULT\"=\";[a]\"@5 ");
+  Case(109, "[ A  ]  \n  [b\t] \n\n",
+       "[\"A\"@1][\"b\"@2]");
+  Case(107, " A:\"\u{c}\"=\u{1f}\n  \u{17}]",
+       "[\"\"@0]\"A\"=\"\\22;\\c;\\22;=\\1f;\"@1 \"\\17;]\"=\"\"@2 ");
+  Case(91, "c = \u{c}\"'\\\u{c}\u{7f}\n\n  A =\u{a0}\u{2028}\n\n\t[k\u{e9} ]  ; note\n a ;b=  \u{e9}\n  b =\n\t[b] ;x\n",
+       "[\"\"@0]\"c\"=\"\\c;\\22;'\\5c;\\c;\\7f;\"@1 \"A\"=\"\\a0;\\2028;\"@3 [\"k\\e9;\"@5]\"a\"=\"\"@6 \"b\"=\"\"@7 [\"b\"@8]");
+  Case(123, "a ;b  = \u{7f};'\u{7f} \n\nb\t\n \u{a0}a :1\n",
+       "[\"\"@0]\"a\"=\"\"@1 \"b\"=\"\"@3 \"\\a0;a\"=\"1\"@4 ");
+  Case(0, "b:\u{c}':% \nb =\";\" ; note\n[\ta\t] ; note\n [a]\t #\nb=  \"\u{feff}\"",
+       "syntax 1");
+  Case(1, "\t# a = 1\u{d}\n\tb\t=  \"a ;\" ; note  \u{d}\n; a = 1\u{d}\nA\t=\u{1f41f}  \u{d}\n;\u{d}\na:b = \"\"\u{d}\n",
+       "[\"\"@0]\"b\"=\"\\22;a ;\\22; ; note\"@2 \"A\"=\"\\1f41f;\"@4 \"a:b\"=\"\\22;\\22;\"@6 ");
+  Case(1, "\tc :x \n  # note\na\u{b} =\u{1f} \u{1f}%(a)s%(a)s\n\u{e9}  = '';x\n [ a  ] #",
+       "syntax 1");
+  Case(93, "\u{feff}\tc\t\n  a\t\n ; note\n\t[\tc ] ; n\n  a =\tyes\n [\n a ] \n",
+       "syntax 6");
+  Case(1, " # [a]\n  a=\\[a]\"   \n",
+       "[\"\"@0]\"a\"=\"\\5c;[a]\\22;\"@2 ");
+  Case(125, " ;\u{e9}\n# [a]\n  [b]\n\n#\u{e9}\n ['a'\tM ; note\n \na= yes\t\n\ta=  \"a\n\t\n",
+       "syntax 6");
+  Case(0, "\tb= \t\n# note\n; a = 1\n  \n;\u{e9}\n\t# a = 1\n [\tA ]\t\n#\na b=\tyes\n \u{a0}a = :\u{c}\"\u{e9}'",
+       "[\"\"@0]\"b\"=\"\"@1 [\"A\"@7]\"a b\"=\"yes\"@9 \"\\a0;a\"=\":\\c;\\22;\\e9;'\"@10 ");
+  Case(0, " [a] ; note\n[  A ] ; note\nc=\\n\u{c}=b c\\n \n  c= ':'",
+       "syntax 1");
+  Case(1, "\t; a = 1\nb =\t\\n # x\u{feff}a\u{7f}\t\nc =\t'\n  [  b ]  \n[c ]\t\nx#y =\"%(a)s\u{1f41f}\u{85}\"",
+       "[\"\"@0]\"b\"=\"\\5c;n # x\\feff;a\\7f;\"@2 \"c\"=\"'\"@3 [\"b\"@4][\"c\"@5]\"x#y\"=\"\\22;%(a)s\\1f41f;\\85;\\22;\"@6 ");
+  Case(20, "\u{feff}[A  ]\u{d}\n[LEFAU",
+       "syntax 2");
+  Case(2, "  b  =  \u{d}\n# note\u{d}\n",
+       "[\"\"@0]\"b\"=\"\"@1 ");
+  Case(32, "\t[ A  ]  \n A\t= %(a)s\u{c} \n x#y  :\t\"\u{1f41f}\\n\u{1f41f};\" \" \na:b  :\u{1f41f} \nc :\t\u{85}'\t",
+       "syntax 3");
+  Case(0, "b= '\u{feff}=\u{1f41f}' ; note\u{d}\n a= \u{85}\u{7f}#\u{1f}\t\u{d}\n  ; a = 1\u{d}\n\u{d}\n  ",
+       "[\"\"@0]\"b\"=\"'\\feff;=\\1f41f;' ; note\"@1 \"a\"=\"\\85;\\7f;#\\1f;\"@2 ");
+  Case(0, " a#\u{1f} \n  [\tb\u{feff}\t]\n# [a]\n#\u{e9}\n  \n",
+       "syntax 1");
+  Case(0, "\n;\n#\u{e9}\n c  =\u{2028}\u{feff}\u{c}\u{e9}\u{2028} \t",
+       "[\"\"@0]\"c\"=\"\\2028;\\feff;\\c;\\e9;\\2028;\"@4 ");
+  Case(71, "# a = 1\na ;b\t= \t\na]=%:\n",
+       "[\"\"@0]\"a ;b\"=\"\"@2 \"a]\"=\"%:\"@3 ");
+  Case(1, "# a = 1\n b ",
+       "syntax 2");
+  Case(31, "[  c] \n\t[c  ] b\n[A ] \n",
+       "syntax 2");
+  Case(55, "\u{feff}  ; [a]\u{d}\n[c ]\t\u{d}\n",
+       "[\"c\"@2]");
+  Case(0, "c  =yes \n\tA  :x",
+       "syntax 2");
+  Case(0, "\n  [b\t]\t;x\n:=':",
+       "syntax 2");
+  Case(0, "; a = 1\n# note\n\n\u{c9}\t=\n  # note\n; [a]\n  c=%(a)s;b c\n\t; a = 1\n",
+       "[\"\"@0]\"\\c9;\"=\"\"@4 \"c\"=\"%(a)s;b c\"@7 ");
+  Case(50, "\u{feff} # a = 1\u{d}\n\u{d}b  =''\t\u{d}\n\t;\u{e9}\u{d}\n# [a]\u{d}\n#\u{e9}\u{d}\n\t[ A ] #\u{d}\n[  a]\t\u{d}\n  a  =\\\u{85}%(a)s # x\u{e9} ;\u{d}\n # a = 1\u{d}\n",
+       "syntax 2");
+  Case(32, "# note\n\ta\n\t#\u{e9}\n  c\t=\t\"\";x  \nb\t=8080",
+       "syntax 2");
+  Case(105, "b=  \u{85};\n [\tc] \n#\u{e9}\n[\tx#y]  b\n",
+       "syntax 4");
+  Case(1, "[c]\n[DEFAULT ]\n\n\t#\na\t=b c%(a)s\u{c}% ;  \n  :  = yes\t\n[ b\t]  \n",
+       "[\"c\"@1][\"DEFAULT\"@2]\"a\"=\"b c%(a)s\\c;% ;\"@5 \":\"=\"yes\"@6 [\"b\"@7]");
+  Case(0, "  \n:: \\n\u{e9} \"\"\n[A\t];x\n  c=\t\"\t\n; a = 1",
+       "syntax 2");
+  Case(0, "c =\t#\t\u{d}\n \u{d}\n",
+       "[\"\"@0]\"c\"=\"#\"@1 ");
+  Case(33, "[\tb\t]  \n\ta\u{b}=\" ; ;  # x\";x\nA= x \nb: \u{c}\\nb ca # x\u{2028}  ",
+       "syntax 4")
+END Cases2;
+
+PROCEDURE Cases3(Case: Check; Edit: Change);
+BEGIN
+  Case(99, "\t[a  ]  \n\t\n a b :x\n [ A  ]\t ; note",
+       "syntax 4");
+  Case(75, "c:  \u{c}\"b c \n\ta\t= \t\u{a0}'\u{c}[a]\t\n",
+       "[\"\"@0]\"c\"=\"\\c;\\22;b c\"@1 \"a\"=\"\\a0;'\\c;[a]\"@2 ");
+  Case(116, "b\n [b  ]   #\n #\nk\u{e9}:yes\n \nc=%#\t\n A=  \u{85}=\u{7f} ",
+       "[\"\"@0]\"b\"=\"\"@1 [\"b\"@2]\"k\\e9;:yes\"=\"\"@4 \"c\"=\"%#\"@6 \"A\"=\"\\85;=\\7f;\"@7 ");
+  Case(0, " a=\u{85}'\t[a]\n  c\t= \t\n[ x#y ] \n  \u{c9}\t",
+       "syntax 4");
+  Case(0, ":='\u{7f} # x[a]\u{c};\n  b=%(a)s:  \n  a b=  \u{a0}%(a)s%(a)sb c%\u{a0}\t\n[  A]  \nb \nb=  \n  a b  =\t'\"%\u{c}\u{85}; \n; a = 1\n\"a\"=\u{1f}%",
+       "syntax 5");
+  Case(16, "  \n\"a\"=\t880  \n  \n\t\n  \n\n;\n[ ]\n  \n",
+       "syntax 8");
+  Case(0, "\u{feff} \n[i\t]\n\t'\u{e9}\n",
+       "syntax 3");
+  Case(8, "\u{feff}A\u{0}  = \u{d}  ;\u{e9}\u{d}\n",
+       "syntax 1");
+  Case(0, "a= ;' # x\u{c}#\n;\u{e9}\nb =a  # xa%(a)s\n\tc=\t\u{d}\n\t;",
+       "[\"\"@0]\"a\"=\";' # x\\c;#\"@1 \"b\"=\"a  # xa%(a)s\"@3 \"c\"=\"\"@4 ");
+  Case(18, "\ta=\"%(a)s\u{e9}\"\t\u{d}\nA\t= ;\u{c}\u{e9}\u{7f}[a] \u{d}\n[  a  ]  \u{d}\nA= \u{c}:\t\u{d}\n  [\tc ] ; note\u{d}\n\t\n",
+       "[\"\"@0]\"a\"=\"\\22;%(a)s\\e9;\\22;\"@1 \"A\"=\"\"@2 [\"a\"@3]\"A\"=\"\\c;:\"@4 [\"c\"@5]");
+  Case(0, "\u{feff};\n\n\ta =\t ",
+       "[\"\"@0]\"a\"=\"\"@3 ");
+  Case(0, "A\t=\t\n",
+       "[\"\"@0]\"A\"=\"\"@1 ");
+  Case(0, "A =x\u{d}\n;\u{d}\n#\u{d}\n  k\u{e9}  =  \u{d}\n%(a)s  :\t\"=';\na\" \u{d}\n",
+       "syntax 6");
+  Case(93, "\u{feff}\"a\":%%(\n",
+       "[\"\"@0]\"\\22;a\\22;\"=\"%%(\"@1 ");
+  Case(1, "\tc\n  A= \t\na  =\t1\n  ; [a]",
+       "syntax 1");
+  Case(51, " #\nA:\"\t\t\n\t[ DEFAULT];x\n A  =\t[a]%(a)s  \n A\t\n[a b]\t;x",
+       "syntax 2");
+  Case(0, "; a = 1\n a=\"\u{a0}b c%(a)s\" \"\n\n c=  : ;[a]='[a]\t",
+       "[\"\"@0]\"a\"=\"\\22;\\a0;b c%(a)s\\22; \\22;\"@2 \"c\"=\": ;[a]='[a]\"@4 ");
+  Case(4, "\t\n\t[\u{feff}\ta]\n[  A]\t\n  b= #'\u{e9}\t\n\t\n;\n",
+       "[\"\\feff;\\9;a\"@2][\"A\"@3]\"b\"=\"#'\\e9;\"@4 ");
+  Case(4, "\t#\u{e9}\nDEFAULT\t=#\u{feff}\u{e9}\t\t \n",
+       "[\"\"@0]\"DEFAULT\"=\"#\\feff;\\e9;\"@2 ");
+  Case(1, " [  b];x\n  [a ]   b\n [ A]\t\n  A=%(a)s\t",
+       "syntax 1");
+  Case(0, "DEFAULT  =\t[a]\u{a0}\\\n  A=  \nA =\n #\n[a]  b",
+       "duplicate 3");
+  Case(92, "[A\t] \n [c ]\n# [a]\n[\tc] \n a b \nc =",
+       "duplicate 4");
+  Case(32, "[\ta  ]\nc='\\n\"=b c' ; note  \n\n  a\u{b}\t=8080\n[b] :\n x#y='\" # x'",
+       "syntax 5");
+  Case(16, " A  =\t\u{1f41f}  \n[A]\t\n[ b ]\t\n# note\n[  a:b  ]   ; note\n# note\nc :'\u{c}=' ; note  \n",
+       "[\"\"@0]\"A\"=\"\\1f41f;\"@1 [\"A\"@2][\"b\"@3][\"a:b\"@5]\"c :'\\c;\"=\"'\"@7 ");
+  Case(0, "b=\t8080 \u{d}\n  # a = 1\u{d}\n  \u{d}\nx#y=; :\u{d}\n \u{d}\nc= \u{d}\u{8}\t[  c]",
+       "syntax 6");
+  Case(16, " [a  ]  b",
+       "syntax 1");
+  Case(0, "c =  ''\u{c};' \"\t\n \n",
+       "[\"\"@0]\"c\"=\"''\\c;;' \\22;\"@1 ");
+  Case(0, " [ a]\u{d}\na  = \u{feff}\u{a0}\u{7f}\u{1f41f}\\\t\u{d}\n\u{d}\n",
+       "[\"a\"@1]\"a\"=\"\\feff;\\a0;\\7f;\\1f41f;\\5c;\"@2 ");
+  Case(8, " ;\u{e9}\u{d}\nc  = \"\":\" \"  \u{d}\na  :\"\" ; note\u{d}\u{1a}\t# [a]\u{d}\n bb =\t%(a)sa\t[a]\u{d}\n\tA='' \"\u{d}\n\tk\u{e9}\t='a'\u{d}\n",
+       "syntax 3");
+  Case(0, " b\t\n  A =\t  ;\u{85}%(a)s; \n[\tA] ; note\n  a=\tx\n[\tb  ]",
+       "syntax 1");
+  Case(114, ";'\u{e9}\nb\t\n[\u{1f41f}]\t #\n",
+       "[\"\"@0]\"b\"=\"\"@2 [\"\\1f41f;\"@3]");
+  Case(64, "  c  : 1\n  b :   # x;= \"\t\n;\u{e9}\n\na\t= '#\u{1f}\u{85}'\nc='%\t%(a)s' \"",
+       "[\"\"@0]\"c  : 1\"=\"\"@1 \"b :   # x;\"=\"\\22;\"@2 \"a\"=\"'#\\1f;\\85;'\"@5 \"c\"=\"'%\\9;%(a)s' \\22;\"@6 ");
+  Case(0, "\ta\t=\t\t\nb = \n  [  a  ];x\n A  =\t ;",
+       "syntax 3");
+  Case(90, "a=\";\u{d}\nA\t=  [a]\tb c\u{1f41f}\" \nc\n",
+       "[\"\"@0]\"a\"=\"\\22;;\"@1 \"A\"=\"[a]\\9;b c\\1f41f;\\22;\"@2 \"c\"=\"\"@3 ");
+  Case(0, " x#y=\"\"\u{1f}\" \"\n[a\u{b}  ]\nA=::  \n\n\t#\u{e9}  ; [a]\n\t\u{c9}=\t'\"%';x\t\n [a]\n",
+       "[\"\"@0]\"x#y\"=\"\\22;\\22;\\1f;\\22; \\22;\"@1 [\"a\\b;\"@2]\"A\"=\"::\"@3 \"\\c9;\"=\"'\\22;%';x\"@6 [\"a\"@7]");
+  Case(12, "[c] #\n\t[\ta] ; note",
+       "syntax 1");
+  Case(77, "b :\u{85}\u{d}\na\t=\u{2028}\u{d}\na  =  # x\t\n  \u{d}\n  [ c ",
+       "syntax 5");
+  Case(0, "\u{feff}# note\n  \n# note\n  \u{a0}a=\tb c",
+       "[\"\"@0]\"\\a0;a\"=\"b c\"@4 ");
+  Case(0, "a:b=\t  \n\u{e9}= \"\t\n\nb =\tyes\t\n\t# [a]\n A  9\t%(a)s\u{c}\n [b  ]\n  # [a]\n",
+       "syntax 6");
+  Case(16, "\t# note\u{d}\n\tb=\u{d}\n [\u{e9}  ]\u{d}\n ; [a]\u{d}\n",
+       "[\"\"@0]\"b\"=\"\"@2 [\"\\e9;\"@3]");
+  Case(62, "\ta=\t\u{d}\n \u{1f41f}\t=\t ; # X\u{d}a=1\n\n[A\t] ",
+       "syntax 2");
+  Case(0, " b= yes  \n",
+       "[\"\"@0]\"b\"=\"yes\"@1 ");
+  Case(0, "\n x#y=1\n\tA =x\n  a =  '%\\na # x' \"\t\n  x;y=\t\nA=\t''\u{c}' ; note",
+       "duplicate 6");
+  Case(23, "c\t=[a] \n[\tb ] b\nc=[a]''\"\nb=\"\";x\t\n;\n\t; a = 1",
+       "syntax 2");
+  Case(62, "\u{feff}\tA  = '\t\"\u{e9}' \"  \u{d}\n'a'= \u{7f};\u{d}\n a:b=:[a] ;: ;\u{d}\n",
+       "[\"\"@0]\"A\"=\"'\\9;\\22;\\e9;' \\22;\"@1 \"'a'\"=\"\\7f;;\"@2 \"a\"=\"b=:[a]\"@3 ");
+  Case(64, "\u{feff}\ta\t=8080\u{1f}\u{d}\nx#y= ;\u{85}[a]\t\u{d}\n",
+       "[\"\"@0]\"a\"=\"8080\\1f;\"@1 \"x#y\"=\";\\85;[a]\"@2 ");
+  Case(0, "\tc\t=8080\t\u{d}\n",
+       "[\"\"@0]\"c\"=\"8080\"@1 ");
+  Case(0, "[b ] \u{d}\nA=   \u{d}\n\tc=\"';[a] \n",
+       "[\"b\"@1]\"A\"=\"\"@2 \"c\"=\"\\22;';[a]\"@3 ");
+  Case(120, "\u{feff}A: yec\u{d}\nDEFAULT =\"\u{85}\t=\"\u{d}\n\tc= \"\"  \u{d}\n! b=\u{2028}\u{feff}\t\u{d}\nx;y  =#=  ",
+       "[\"\"@0]\"A\"=\"yec\"@1 \"DEFAULT\"=\"\\85;\\9;=\"@2 \"c\"=\"\"@3 \"! b\"=\"\\2028;\\feff;\"@4 \"x;y\"=\"#=\"@5 ");
+  Case(9, "\t[ DEFAULT  ];x",
+       "syntax 1")
+END Cases3;
+
+PROCEDURE Cases4(Case: Check; Edit: Change);
+BEGIN
+  Case(0, "a] =\\\u{85}\u{2028}\t\u{d}\n\t[\t\u{d}]  \u{d}\n  c=\tyes \n",
+       "syntax 2");
+  Case(1, "\nc \n[\t\u{a0}a] ; note\n\t\nk\u{e9} = \"\t[a]\u{1f41f}  \n\t[A  ]\t",
+       "syntax 2");
+  Case(0, "\u{feff}\t\n\u{d}\n a]  =%(a)s \u{85}\u{d}\n\tA=  ' \u{d}\n;\na=  [a]#[a]%(a)s  ",
+       "[\"\"@0]\"a]\"=\"%(a)s \\85;\"@3 \"A\"=\"'\"@4 \"a\"=\"[a]#[a]%(a)s\"@6 ");
+  Case(0, "b\t=%(a)s[a]=\":\n[\tc  ]  \n c :\u{1f41f}  \n A =:'[a]%(a)s'",
+       "syntax 3");
+  Case(1, "a b= %(a)s\u{feff}\n'\t\na=x \n# notee\n x;y =  #\t",
+       "syntax 2");
+  Case(30, "\n # [a]\n\u{d}\nc\t:\t \u{d}\n[a\t] \u{d}\n [b] \n; a = 1\n  [b]  ; note\u{d}\n\t[\u{0}A]\t;x\u{d}\n c  = \u{1f41f}\"% [a]\u{d}\n\t%(a)s=   \u{d}\n",
+       "syntax 9");
+  Case(64, "a\n  a\t=\"\\==\u{1f41f}\"\t",
+       "duplicate 2");
+  Case(112, "c\t= 'b c\"\n;\u{e9}\n\t\"a\": \"\" \n[b ]\n# [a]\n  c  =  \n\"a\"= '\n  # a = 1",
+       "[\"\"@0]\"c\"=\"'b c\\22;\"@1 \"\\22;a\\22;: \\22;\\22;\"=\"\"@3 [\"b\"@4]\"c\"=\"\"@6 \"\\22;a\\22;\"=\"'\"@7 ");
+  Case(0, "\u{feff}a=8080  \n  a\u{b}=\t\u{c}\u{feff}\u{2028}\u{e9}\\n[a]  \n #\u{e9}\n[  c]\n b\t=8080\t\n# a = 1\n  ; a = 1\n",
+       "[\"\"@0]\"a\"=\"8080\"@1 \"a\\b;\"=\"\\c;\\feff;\\2028;\\e9;\\5c;n[a]\"@2 [\"c\"@4]\"b\"=\"8080\"@5 ");
+  Case(0, " A =\"\u{7f}\\na\" ; note\t\nA=':=='\n [ %(a)s\t] b\n# [a]",
+       "duplicate 2");
+  Case(0, "c  =  \u{d}\nb \n =\t \nA\t58080",
+       "syntax 2");
+  Case(3, "  a  =''\t\n#\u{e9}\n\tc=\t \n\tb\n[A ];x",
+       "syntax 4");
+  Case(57, " a=x \n; [a]\n[A ]\n\nc:  '#'\t\n :  ",
+       "syntax 6");
+  Case(19, "\u{feff}\ta=    \n  [ A] #\n\t[A\t]\nb\t=\t'a\u{c} ';x\n\t; note\n\"a\" = '\" ' \"\t\n  \n [\ta] ; note\n  [\tx#y  ]   ; note",
+       "[\"\"@0]\"a\"=\"\"@1 [\"A\"@2]\"b\"=\"'a\\c; ';x\"@4 \"\\22;a\\22;\"=\"'\\22; ' \\22;\"@6 [\"a\"@8][\"x#y\"@9]");
+  Case(0, "  \"a\"\t=  1\na: = ;;\u{1f41f}\n\na  =\t%(a)s\u{7f}\u{2028}b c%\n",
+       "[\"\"@0]\"\\22;a\\22;\"=\"1\"@1 \"a:\"=\";;\\1f41f;\"@2 \"a\"=\"%(a)s\\7f;\\2028;b c%\"@4 ");
+  Case(37, "\u{1f41f} :\"\"\n  ; [a]\n\t:=\u{2028}\u{c}:%(a)s\t'\n\tc\t:\u{a0}b c\"\\n'\nk\u{e9}=\t'\u{a0};\\';x  ",
+       "syntax 1");
+  Case(4, "\u{feff}\tA=  \u{1f}\"\u{feff}\u{c}\t\u{d}\n  c =\u{c}\u{1f41f}= x\t\n\t\u{d}\n \n\t\n  c=  \u{7f} :\u{1f}\u{e9}\t\n\tc =  '#'#' ; note\u{d}\nA=8080\t\n# note\u{d}\n",
+       "[\"\"@0]\"A\"=\"8080\"@8{\"\\1f;\\22;\\feff;\\c;\";\"8080\";} \"c\"=\"'#'#' ; note\"@7{\"\\c;\\1f41f;= x\";\"\\7f; :\\1f;\\e9;\";\"'#'#' ; note\";} ");
+  Case(90, "A\t= \u{c}#\na b:\u{feff}  \u{d}\u{0}\na\u{b}=  1\t\n\u{d}\n",
+       "syntax 2");
+  Case(0, "\u{feff}  [ a\t]\n [  b  ] \n; [a]\n\t[a:b  ]  ]\n \n[  a ;b  ]\n\n#\u{e9}\n",
+       "syntax 4");
+  Case(2, "a\t:\t\t",
+       "syntax 1");
+  Case(64, "a=  '\u{85}%(a)sb c ;' ; note\t\u{d}\n\u{d}\n\u{d}\u{b}\t\u{d}\n A=% ;\t\u{d}\n  [a];\u{e9}\u{1f}\u{1f}  \u{d}\n[\ta]\u{d}\n DEFAULT  =\t%(a)s ;\u{feff}=[a]\t\u{d}\n",
+       "syntax 3");
+  Case(0, "\t\u{a0}a= yes\n[b ]\t\n\u{a0}a =\tyes\n\t# [a]\n# note\n[  c]\n",
+       "[\"\"@0]\"\\a0;a\"=\"yes\"@1 [\"b\"@2]\"\\a0;a\"=\"yes\"@3 [\"c\"@6]");
+  Case(2, "A=\u{7f}[a]\u{feff}\u{feff}\u{d}\na  =yes  \u{d}\n  \u{d}\nc=\t=a\u{2028}\u{a0}\u{d}\n  # [a]\u{d}]\u{d}\n \u{d}\n",
+       "syntax 5");
+  Case(38, "\u{1b} note\n",
+       "syntax 1");
+  Case(55, "  \u{feff}\n",
+       "syntax 1");
+  Case(20, "[c] #\n'a'=   \nc\t= \"\u{1f41f}\u{a0}[a]\"\" \n",
+       "[\"c\"@1]\"'a'\"=\"\"@2 \"c\"=\"\\22;\\1f41f;\\a0;[a]\\22;\\22;\"@3 ");
+  Case(0, "%(a)s=  ;  \na= # xa%a\"\t\n\t[ A ]\n\ta\n  b  :  8080 ",
+       "syntax 4");
+  Case(0, "\t;\n  [ c]  \n[ a:b\t] \na]='\u{85}' ; note\n\t; note\n [ a]\n# a = 1\n  A=  \u{1f41f} # x[a]%(a)s\\\u{85}\t\n",
+       "[\"c\"@2][\"a:b\"@3]\"a]\"=\"'\\85;' ; note\"@4 [\"a\"@6]\"A\"=\"\\1f41f; # x[a]%(a)s\\5c;\\85;\"@8 ");
+  Case(0, "[\ta\t]   ; note\n[A  ] b\n\t",
+       "syntax 1");
+  Case(54, "  'a'=  a\u{a0}\u{feff}\u{2028}\u{7f}\u{2028}\nc  =1 \n",
+       "[\"\"@0]\"'a'\"=\"a\\a0;\\feff;\\2028;\\7f;\\2028;\"@1 \"c\"=\"1\"@2 ");
+  Case(0, "  A =\t' ;a\u{7f}\u{85}\\\nDEFAULT=\t\n#\u{e9}\n\u{a0}a=  \n x#y  ",
+       "syntax 5");
+  Case(53, "\ta=\u{85}\u{1f} ; \nA=\u{c}[\n;\u{e9}\n [c]  #\n a='  \n b=\u{85}\\n;  \n \n\t'a'='\u{a0}%(a)s' \"\n\n",
+       "[\"\"@0]\"A\"=\"\\c;[\"@2{\"\\85;\\1f;\";\"\\c;[\";} [\"c\"@4]\"a\"=\"'\"@5 \"b\"=\"\\85;\\5c;n;\"@6 \"'a'\"=\"'\\a0;%(a)s' \\22;\"@8 ");
+  Case(32, "A=\"\\n  \" ; note \n\t[ a b] ; note\na b =\n[  c]  \n\t[x#y]\n ",
+       "syntax 2");
+  Case(0, "\n[a:b]\t\n b\t= \u{7f}\t\u{e9}%\"  \nc =\nb = yes",
+       "duplicate 5");
+  Case(9, "[A ]\u{d}\n c= b cb c'\"'' \u{d}\n  \u{1f41f} =   ; '\u{1f41f}\u{e9}  \n  [a\t]\t\n\t]\t\n; [a]\nA=\":\"\" \" \n\t[\tb]",
+       "syntax 5");
+  Case(0, " a  =\t'\"' ; note \u{d}\n[x;y\n \u{a0}a\t=1",
+       "syntax 2");
+  Case(28, "\u{feff}a\t=\u{d}[\n  c=  c=  \u{2028}\t\n [a  ]\t\u{d}\nA=\t\n  A=\u{1f}:;\u{1f41f}",
+       "syntax 1");
+  Case(0, "\t; [a]\u{d}\n [ a ]\u{d}\n\u{d}\n c=\u{d}\n[a]",
+       "duplicate 5");
+  Case(0, "\"a\" =\t\\na\u{1f41f}\u{7f}[a]' \n[a  ] \u{feff}\n",
+       "syntax 2");
+  Case(119, "[ c  ] \nA\t\n\tA\n b  =  \";\\;\u{2028}\" ; note ",
+       "[\"c\"@1]\"A\"=\"\"@3{\"\";\"\";} \"b\"=\";\\5c;;\\2028;\"@4 ");
+  Case(25, "  c=='[a]\u{85}\u{1f}'\nA=\u{feff}\u{7f}\u{feff} # x\n\u{1f41f}='' ; note  \n[  A ]\t\n\t\n[  b  ]\n[a\t]  \n",
+       "[\"\"@0]\"c\"=\"='[a]\\85;\\1f;'\"@1 \"A\"=\"\\feff;\\7f;\\feff;\"@2 \"\\1f41f;\"=\"''\"@3 [\"A\"@4][\"b\"@6][\"a\"@7]");
+  Case(8, "  ;\u{e9}\u{e9}\u{d}\n",
+       "");
+  Case(0, "\u{d}\n\t\u{1d}\n\t[ a] \u{d}\n",
+       "syntax 2");
+  Case(0, "  A  =\" # x\\n\" \" \n  [  :]   b\n\ta\u{b}  =\t\u{a0}\n  A  =\t'=%' \"\n[ b ] \n b=\\;\u{2028}",
+       "syntax 2");
+  Case(4, "\u{feff}\t# [a]\n :=\t\"\u{e9}\u{feff}\"\";x\n a~ =\\n%\n 0b =\t\u{1f}  \nb=",
+       "[\"\"@0]\":\"=\"\\22;\\e9;\\feff;\\22;\\22;;x\"@2 \"a~\"=\"\\5c;n%\"@3 \"0b\"=\"\\1f;\"@4 \"b\"=\"\"@5 ");
+  Case(0, "['a' ]\n\ta ;b=  \" ;\u{2028}\u{c}\"\n[A]\t\n[\t\u{e9}\t]",
+       "[\"'a'\"@1]\"a ;b\"=\"\\22; ;\\2028;\\c;\\22;\"@2 [\"A\"@3][\"\\e9;\"@4]");
+  Case(0, "\n  [ c] ; note\n\n  b  ==\\nb c%\u{e9}:\n  # note\na ;b\t=\u{2028}a\"\t",
+       "syntax 2");
+  Case(62, "\t[ a:b]  #\nA",
+       "syntax 2");
+  Case(121, " [ \u{a0}a] \n  c:  \n\u{d}\nb  =8080 \u{d}\n\t\u{a0}a\t:' \u{a0}\u{1f41f}' ; note\t\n;\n #\u{e9}\n\n\na  = '\t\n",
+       "[\"\\a0;a\"@1]\"c\"=\"\"@2 \"b\"=\"8080\"@4 \"\\a0;a\"=\" \\a0;\\1f41f;\"@5 \"a\"=\"'\"@10 ");
+  Case(0, "[\tc]\n  \n\" \n\"a\"  =\t\u{85}\"\"\u{85} # x\n  \n[ a:b ]\n [\t",
+       "syntax 3")
+END Cases4;
+
+PROCEDURE Cases5(Case: Check; Edit: Change);
+BEGIN
+  Case(1, "b=\"\" \"\u{d}\n \u{d}\n",
+       "[\"\"@0]\"b\"=\"\\22;\\22; \\22;\"@1 ");
+  Case(0, " a:  8080\n\n\u{1f41f}  =\u{a0}\u{e9}\u{85}\u{a0}:  \n [x#y\t]\n[:] \n[x;y  ] b",
+       "syntax 1");
+  Case(0, "  [ \u{2c9}]\n",
+       "[\"\\2c9;\"@1]");
+  Case(0, "  \n  [ a]\n  \n[b]\n [\tc  ] \nA\t=x  \n  b=yes\n",
+       "[\"a\"@2][\"b\"@4][\"c\"@5]\"A\"=\"x\"@6 \"b\"=\"yes\"@7 ");
+  Case(0, "\u{feff}a ;b  : = # x\u{feff}\"\t\u{d}\n c  =  \t\u{d}\n\tb=\u{d}\na:b='\u{a0}'\u{d}\n a=\t\u{d}\n\t# a = 1\u{d}\na b =\"[a]%\u{2028}= \u{d}\n",
+       "[\"\"@0]\"a ;b  :\"=\"# x\\feff;\\22;\"@1 \"c\"=\"\"@2 \"b\"=\"\"@3 \"a:b\"=\"'\\a0;'\"@4 \"a\"=\"\"@5 \"a b\"=\"\\22;[a]%\\2028;=\"@7 ");
+  Case(0, "a=\t \u{d}\n: =\";#\u{1f41f}\t\" = \u{d}\n q b=yes  \u{d}\n # [a]\u{d}\n",
+       "[\"\"@0]\"a\"=\"\"@1 \":\"=\"\\22;;#\\1f41f;\\9;\\22; =\"@2 \"q b\"=\"yes\"@3 ");
+  Case(2, "x#y :  ' # x\"\u{a0}' \"\n\n[A  ]",
+       "syntax 1");
+  Case(3, "  b= \\\u{7f} ; ;\n  b\t=\u{85} ;\u{feff}%(a)s\n # [a]\n[c]   ; note\nb\t",
+       "duplicate 2");
+  Case(0, "\n \n[\tA ]\n;\na= 8080\t\n[DEFAULT]  \n ;\u{e9}\na=:\t\u{85}",
+       "[\"A\"@3]\"a\"=\"8080\"@5 [\"DEFAULT\"@6]\"a\"=\":\\9;\\85;\"@8 ");
+  Case(47, " \n\tb\t= [a]\u{7f}\u{d}\nx;y =8080  \u{d}\n \n \u{e9}\t= \\\u{1f41f}b c\u{feff}%\t\u{d}\n",
+       "[\"\"@0]\"b\"=\"[a]\\7f;\"@2 \"x;y\"=\"8080\"@3 \"\\e9;\"=\"\\5c;\\1f41f;b c\\feff;%\"@5 ");
+  Case(12, "a  = \t",
+       "[\"\"@0]\"a\"=\"\"@1 ");
+  Case(0, "[c ]\t\n\tb=  1  \n\tx#y  =\u{2028}\u{2028}%\u{1f41f}\n  a\u{0};b  =  \n; [a]\n[b\t] \n  a =\n",
+       "syntax 4");
+  Case(109, "\u{feff}",
+       "");
+  Case(32, "\t\u{d}\n[ c]\t\n\u{d}\n [\tA]\t\u{d}\n \n   b = \"a\u{a0}\" ;\" \"  \n",
+       "[\"c\"@2][\"A\"@4]\"b\"=\"\\22;a\\a0;\\22; ;\\22; \\22;\"@6 ");
+  Case(2, "#\u{e9}\n[A ]\t\n [  b]\n A: \n\t\n\t[\"a\"]",
+       "syntax 4");
+  Case(90, "#\n c=\\ %\n b=''  \n[\tc]\n\t\nA=\u{7f}#b c\u{85}\n\t\n\u{c9}=\t\\\n  [a ] ; note\n\n",
+       "[\"\"@0]\"c\"=\"\\5c; %\"@2 \"b\"=\"''\"@3 [\"c\"@4]\"A\"=\"\\7f;#b c\\85;\"@6 \"\\c9;\"=\"\\5c;\"@8 [\"a\"@9]");
+  Case(16, "  DEFAULT=  \n[  a]  \u{d}\nb ='\u{7f}';'\n  [ b]\t\u{d}\n",
+       "[\"\"@0]\"DEFAULT\"=\"\"@1 [\"a\"@2]\"b\"=\"'\\7f;';'\"@3 [\"b\"@4]");
+  Case(4, "\ta=\t\" ;\u{85}\u{e9}\u{a0}\n  [c] ; note",
+       "syntax 2");
+  Case(64, "\u{feff}A\t= x \n\t'a'= 8 8080  \n\t\n  A\t:\ta;\\  \u{d}\n\u{d}\n",
+       "[\"\"@0]\"A\"=\"x\"@1 \"'a'\"=\"8 8080\"@2 \"A\\9;:\\9;a;\\5c;\"=\"\"@4 ");
+  Case(64, "\ta  =  1\t\n  a:b =\u{feff} # x ;\u{7f}=\nc\t\n\tA=808^ \n\n[c\t]\t\n",
+       "[\"\"@0]\"a\"=\"1\"@1 \"a:b\"=\"\\feff; # x ;\\7f;=\"@2 \"c\"=\"\"@3 \"A\"=\"808^\"@4 [\"c\"@6]");
+  Case(56, "\u{feff}  # a = 1\u{d}\n  A=\u{e9}\u{7f}\u{c}'\\ ;\u{d}\nb  =\tb c%(a)s\u{1f}b c\"\u{1f}  \u{d}\n  \u{d}\n\t[  c] ; note\u{d}\n",
+       "[\"\"@0]\"A\"=\"\\e9;\\7f;\\c;'\\5c;\"@2 \"b\"=\"b c%(a)s\\1f;b c\\22;\\1f;\"@3 [\"c\"@5]");
+  Case(33, "a \u{d} =x\t\n  ;\u{e9}\n[ a:b]\n\t; note\ne\n  [ x#y]  ",
+       "syntax 1");
+  Case(0, "\u{feff}a\t=[a]\u{2028}=\u{1f41f}'\u{e9}\t\n\u{c9} =[a]\tb c  \n",
+       "[\"\"@0]\"a\"=\"[a]\\2028;=\\1f41f;'\\e9;\"@1 \"\\c9;\"=\"[a]\\9;b c\"@2 ");
+  Case(58, "b\t=\t8080  \n;\n  # note\n  [c ] ; note\n #\nA= '\u{1f41f}# \n  \n\tb=\u{e9}b c[a] ;# \n \"a\"=  'b c\":'\n[a:b] ; note\n\tc:\"\\nb c' \u{85}\n[\ta]  \n",
+       "[\"\"@0]\"b\"=\"8080\"@1 [\"c\"@4]\"A\"=\"'\\1f41f;#\"@6 \"b\"=\"\\e9;b c[a]\"@8 \"\\22;a\\22;\"=\"b c\\22;:\"@9 [\"a:b\"@10]\"c\"=\"\\22;\\5c;nb c' \\85;\"@11 [\"a\"@12]");
+  Case(1, "a ;b=#\n  x;y\t=  \n [\ta] #\nA=8080 ",
+       "syntax 3");
+  Case(111, "[a]\nb= \u{c}\u{1f}%(a)s\u{2028}\n",
+       "[\"a\"@1]\"b\"=\"\\c;\\1f;%(a)s\\2028;\"@2 ");
+  Case(4, " a =%(a)s\t:\u{7f}\u{85}   \n[A]  b\nA  =x\nA: \"# # x[a]\"\t\n:=\t\u{85}\"\t\nb=  ",
+       "syntax 2");
+  Case(8, "a\t=\"\"\u{d}\n\u{d}\nA=  \u{e9}\u{feff}\t\u{d}\n b =\"\u{85}\"\u{d}\n[ a]\t\u{d}\n",
+       "[\"\"@0]\"a\"=\"\\22;\\22;\"@1 \"A\"=\"\\e9;\\feff;\"@3 \"b\"=\"\\22;\\85;\\22;\"@4 [\"a\"@5]");
+  Case(34, "  'a'=; # x\u{c}:\u{2028} \t\n  # [a]\n\ta=\t\"\\n;ab c\" ; note\n b  =x \n[A]\t\n#\n  ",
+       "[\"\"@0]\"'a'\"=\"; # x\\c;:\\2028;\"@1 \"a\"=\"\\22;\\5c;n;ab c\\22; ; note\"@3 \"b\"=\"x\"@4 [\"A\"@5]");
+  Case(72, " a=%(a)s \nA  ='\u{1f41f}\u{feff}\u{a0}';x  \n[a]  \nk\u{e9}=\\n ;\"% #\nb\n",
+       "[\"\"@0]\"a\"=\"%(a)s\"@1 \"A\"=\"'\\1f41f;\\feff;\\a0;';x\"@2 [\"a\"@3]\"k\\e9;\"=\"\\5c;n ;\\22;% #\"@4 \"b\"=\"\"@5 ");
+  Case(22, "\tDEFAULT\t='\u{c}' \"\nc= \\\u{c}\u{7f}\u{feff}#%\n a =\t''b c' ; note",
+       "[\"\"@0]\"DEFAULT\"=\"'\\c;' \\22;\"@1 \"c\"=\"\\5c;\\c;\\7f;\\feff;#%\"@2 \"a\"=\"''b c'\"@3 ");
+  Case(16, "  A\t\nA \n[  A]  b\n[b  ]\n ",
+       "syntax 1");
+  Case(4, "a=\"\" ; note\t\n",
+       "[\"\"@0]\"a\"=\"\\22;\\22; ; note\"@1 ");
+  Case(21, "[\tA]\n  \n \n  b='b c\\' \"\n[  \u{e9}a=1\n]\n%(a)s =  ;%\n\u{e9}  =  \u{c}=\u{a0}\\ \n  [b ] #\n ;\u{e9}",
+       "syntax 5");
+  Case(0, "#\n b =  800\u{d}\n  ; note",
+       "[\"\"@0]\"b\"=\"800\"@2 ");
+  Case(0, "  =\t\t\n\t[x;y]\n\u{c9}=\t\n",
+       "syntax 1");
+  Case(97, "[A  ]  \n\ta:b =\"\u{85}#\";x\n \n\t[:]\na:b=\u{1f}b c='  \na=  \u{c}\u{1f40f}\u{7f}\u{2028}\nDEFAULT\t:  \u{e9}\\n\u{2028}\n [DEFAULT]\t\n \"a\":\t\\n'\u{feff}\u{2028} \n \n# a = 1\n",
+       "[\"A\"@1]\"a:b\"=\"\\22;\\85;#\\22;;x\"@2 [\":\"@4]\"a:b\"=\"\\1f;b c='\"@5 \"a\"=\"\\c;\\1f40f;\\7f;\\2028;\"@6 \"DEFAULT\\9;:  \\e9;\\5c;n\\2028;\"=\"\"@7 [\"DEFAULT\"@8]\"\\22;a\\22;:\\9;\\5c;n'\\feff;\\2028;\"=\"\"@9 ");
+  Case(86, "\tc=8080\n\tA  =a:a\u{d}\n  b  =\t\u{e9}#\n[a  ]\u{d}\n\ta:\"\\n\\\";x\u{d}\n;\u{e9}\u{d}\nA\t=  \t\t'=\u{1f}\n  A:  \n[\tb]\u{d}\n [  c\t] \u{d}\n[a] #\u{d}\n",
+       "[\"\"@0]\"c\"=\"8080\"@1 \"A\"=\"a:a\"@2 \"b\"=\"\\e9;#\"@3 [\"a\"@4]\"a:\\22;\\5c;n\\5c;\\22;;x\"=\"\"@5 \"A\"=\"'=\\1f;\"@7 \"A:\"=\"\"@8 [\"b\"@9][\"c\"@10]");
+  Case(0, " \na b=x",
+       "[\"\"@0]\"a b\"=\"x\"@2 ");
+  Case(126, "\tb=\t\n\\n\u{e9}\u{1f41f}\\:\u{d}\nc:\u{d}\nc  =   \u{d}\n [\tc\t] \u{d}\n",
+       "[\"\"@0]\"b\"=\"\"@1 \"\\5c;n\\e9;\\1f41f;\\5c;\"=\"\"@2 \"c\"=\"\"@4{\"\";\"\";} [\"c\"@5]");
+  Case(35, "a:b=%\t\na  =\"\" ; note\na\t:\"' :;\" \"",
+       "syntax 3");
+  Case(0, "c=  \"\";x\t\n",
+       "[\"\"@0]\"c\"=\"\\22;\\22;;x\"@1 ");
+  Case(59, "  \n[ DEFAULT  ] ; note\n\n",
+       "[\"DEFAULT\"@2]");
+  Case(0, "\u{feff}# a = !\u{d}\n\ta=8080\t\u{d}\n",
+       "[\"\"@0]\"a\"=\"8080\"@2 ");
+  Case(2, "c  =\t%(a)s'\nA= [a]\u{feff}a \n  b=  yes\t\n\t\n b :\u{7f}\"[a] # x",
+       "syntax 5");
+  Case(1, "b\t=\"\u{85}\u{a0}\" ; note\u{d}\n\u{d}\na  =x; a = 1\u{d}\nk\u{e9}=\u{d}\n# note]\u{d}\n",
+       "[\"\"@0]\"b\"=\"\\22;\\85;\\a0;\\22; ; note\"@1 \"a\"=\"x; a = 1\"@3 \"k\\e9;\"=\"\"@4 ");
+  Case(35, "\tA  =\t\"#=\" \"\t\n\t'a'= '#[a]b c%(a)s' ; note  \n  [a] b\n\t['a' ]\t\n[a  ]\n[b ] b",
+       "syntax 3");
+  Case(45, "\u{feff}b= 'x \u{d}\nb\t=\u{feff}\u{7f}",
+       "[\"\"@0]\"b\"=\"\\feff;\\7f;\"@2{\"'x\";\"\\feff;\\7f;\";} ");
+  Case(0, "  [\tc  ] \nc\t=  '\u{2028} # x[a]\u{c}'\n  \na[  =\t1\n\n",
+       "[\"c\"@1]\"c\"=\"'\\2028; # x[a]\\c;'\"@2 \"a[\"=\"1\"@4 ");
+  Case(0, "\u{feff}[\ta:b  ]\u{d}\na\u{b}=8080\u{d}\nc= %(a)s=)s=;\";  \u{d}\n[\tA]\u{d}\n  \u{a0}a=\t\u{a0}'\u{a0}\t\u{d}\n",
+       "[\"a:b\"@1]\"a\\b;\"=\"8080\"@2 \"c\"=\"%(a)s=)s=;\\22;;\"@3 [\"A\"@4]\"\\a0;a\"=\"\\a0;'\\a0;\"@5 ")
+END Cases5;
+
+PROCEDURE Cases6(Case: Check; Edit: Change);
+BEGIN
+  Case(0, "\tc= '\u{85}\\%(a)s'  \n#\u{e9}",
+       "[\"\"@0]\"c\"=\"'\\85;\\5c;%(a)s'\"@1 ");
+  Case(1, "\u{feff}; note\n",
+       "");
+  Case(4, "\u{feff}A=\\n  # x' # x\u{feff}\u{d}\n  A=\"\";x\u{d}\n# [a]\u{d}\n  ; a = 1\u{d}\n: ='\u{1f41f}'\u{d}\n",
+       "[\"\"@0]\"A\"=\"\\22;\\22;;x\"@2{\"\\5c;n  # x' # x\\feff;\";\"\\22;\\22;;x\";} \":\"=\"'\\1f41f;'\"@5 ");
+  Case(0, "A\t'=\"  \n# note\n[c  ]\t\n a =\t1\n b\t=\t\u{7f}'%(a)s\\\n[ a\t]\n\t\"a\"  =\t'\t\"%';x  \nk\u{e9}=\t%(a)s\u{c}\\n; \n['a'\t]\t",
+       "[\"\"@0]\"A\\9;'\"=\"\\22;\"@1 [\"c\"@3]\"a\"=\"1\"@4 \"b\"=\"\\7f;'%(a)s\\5c;\"@5 [\"a\"@6]\"\\22;a\\22;\"=\"'\\9;\\22;%';x\"@7 \"k\\e9;\"=\"%(a)s\\c;\\5c;n;\"@8 [\"'a'\"@9]");
+  Case(2, "\u{feff}  \u{d}\n \u{1f41f}=8080\u{d}\n  # note\u{d}\n a:b\t=\tx \u{d}\n  \u{d}\n",
+       "[\"\"@0]\"\\1f41f;\"=\"8080\"@2 \"a:b\"=\"x\"@4 ");
+  Case(121, "# note",
+       "");
+  Case(0, "\u{1f41f}= 8080 \n\t# [a}\n\ta = \\n\"\n\t\nk\u{e9}=\t8080 \n [ b]\n#\n [  \u{e9}]",
+       "[\"\"@0]\"\\1f41f;\"=\"8080\"@1 \"a\"=\"\\5c;n\\22;\"@3 \"k\\e9;\"=\"8080\"@5 [\"b\"@6][\"\\e9;\"@8]");
+  Case(0, "  c\nc :  1  \n b\t=  \"\" \"\nA=#\u{1f41f}\u{85}\u{a0}%(a)s\n b= \"b ca%\\n\"\t\n [A] ;x",
+       "syntax 1");
+  Case(41, "  \n[  %(a)s]\u{d}\nDEFAULT  =\u{e9}' # x\\n ;\u{2028}\u{d}\nc=a # x\u{d}\nb  =  \u{2028} ;a:a\t\n\u{d}\n a:b=1\t\u{d}\n",
+       "[\"%(a)s\"@2]\"DEFAULT\"=\"\\e9;' # x\\5c;n ;\\2028;\"@3 \"c\"=\"a # x\"@4 \"b\"=\"\\2028; ;a:a\"@5 \"a\"=\"b=1\"@7 ");
+  Case(60, "\u{feff}\tc  = \n\ta= \u{1f41f}[a]'  \n a =8080 \n  [\tb]\nA= \u{1f} ; [a]\n \n\ta  ='' \n  A=\n",
+       "[\"\"@0]\"c\"=\"\"@1 \"a\"=\"8080\"@3{\"\\1f41f;[a]'\";\"8080\";} [\"b\"@4]\"A\"=\"\"@8{\"\\1f;\";\"\";} \"a\"=\"\"@7 ");
+  Case(77, "\u{feff}[  c\t]\nc=a%(a)s\"  \n \n \n\nc  \n\t#;  [a]\n  [a] \n",
+       "[\"c\"@1]\"c\"=\"\"@6{\"a%(a)s\\22;\";\"\";} [\"a\"@8]");
+  Case(41, "\u{feff}\u{d}\n\u{d}\n\u{d}\n\t\"a\"='\u{d}\n \u{d}\n\tA= \"\u{c}[a]#;\"\u{d}\n  c:\u{a0};\u{a0}\u{d}\n; note\u{d}\n",
+       "[\"\"@0]\"\\22;a\\22;\"=\"'\"@4 \"A\"=\"\\c;[a]#;\"@6 \"c\"=\"\\a0;;\\a0;\"@7 ");
+  Case(56, "x;y='\u{1f41f}I\u{e9}b c\n [  \u{c9} ]\n\t;\u{d}\nb=\u{feff} \"\u{2028}[a]\\ \" \"\nA= \"\t\u{d}\n # note",
+       "[\"\"@0]\"x;y\"=\"'\\1f41f;I\\e9;b c\"@1 [\"\\c9;\"@2]\"b\"=\"\\feff; \\22;\\2028;[a]\\5c; \\22; \\22;\"@4 \"A\"=\"\\22;\"@5 ");
+  Case(63, "\t\n c=\t'\na\t=\u{7f}\u{85}\n b=\t\u{c}\u{c}\u{1f}=%(a)s\t\n[\t'a']\t",
+       "[\"\"@0]\"c\"=\"'\"@2 \"a\"=\"\\7f;\\85;\"@3 \"b\"=\"\\c;\\c;\\1f;=%(a)s\"@4 [\"'a'\"@5]");
+  Case(0, "A\t:\"\";x",
+       "syntax 1");
+  Case(0, "a] =\t\"\u{85}\"  \n  a=\t%''\n# a = 1\u{d}\n c=x\n  a\u{b}  =;a\u{7f}:\\n\n",
+       "[\"\"@0]\"a]\"=\"\\22;\\85;\\22;\"@1 \"a\"=\"%''\"@2 \"c\"=\"x\"@4 \"a\\b;\"=\";a\\7f;:\\5c;n\"@5 ");
+  Case(65, "# note\na]  =  \\n\u{85}  \n\n b \n \n\tc=\t%=\u{c} # x\u{1f41f}'\n  A  =  \u{7f}\u{7f}%\u{1f41f}\n",
+       "[\"\"@0]\"a]\"=\"\\5c;n\\85;\"@2 \"b\"=\"\"@4 \"c\"=\"%=\\c; # x\\1f41f;'\"@6 \"A\"=\"\\7f;\\7f;%\\1f41f;\"@7 ");
+  Case(8, "  \"a\"\t= a= \"\\n[a]\n [\ta\t]  \n",
+       "[\"\"@0]\"\\22;a\\22;\"=\"a= \\22;\\5c;n[a]\"@1 [\"a\"@2]");
+  Case(104, "  c\t: \u{a0}=\u{a0}\t\n ",
+       "[\"\"@0]\"c\"=\"\\a0;=\\a0;\"@1 ");
+  Case(123, "  \u{d}\n[b  ] ; note\u{d}\n \u{d}\n \u{d}\n\ta ;b:\"\u{d}\nb\t=  yes \u{d}\nc=\u{c}\u{7f}\u{1f}#a\t\u{d}\n# note\u{d}\n # a = 1\u{d}\n # [a]\u{d}\n",
+       "[\"b\"@2]\"a\"=\"\"@5 \"b\"=\"yes\"@6 \"c\"=\"\\c;\\7f;\\1f;#a\"@7 ");
+  Case(38, "[  b]",
+       "[\"b\"@1]");
+  Case(0, "\tA=  \n",
+       "[\"\"@0]\"A\"=\"\"@1 ");
+  Case(1, "b\t=\n [  b\t]\t\n A=x\nDEFAULT= \n \n[  c ]\n  c= '%(a)s # x'\u{e9}\n",
+       "[\"\"@0]\"b\"=\"\"@1 [\"b\"@2]\"A\"=\"x\"@3 \"DEFAULT\"=\"\"@4 [\"c\"@6]\"c\"=\"'%(a)s # x'\\e9;\"@7 ");
+  Case(0, " a=  \u{d}\n\t# note\u{d}\n\t# a = 1\u{d}\n#\u{e9}\u{d}\n;\u{d}\n\t\u{d}\u{d}\n",
+       "syntax 6");
+  Case(9, "b=  ==\u{feff}\n b =\u{1f}\\n \u{c}\u{e9} ;\n\n[  A];x\n[  A ]\t b",
+       "duplicate 2");
+  Case(0, "  aa=\t:\t\n \n\tA=  8080 \n[c]  ",
+       "[\"\"@0]\"aa\"=\":\"@1 \"A\"=\"8080\"@3 [\"c\"@4]");
+  Case(52, "\tb  =8080\t\nA=  \u{7f}\u{1f41f} ;\u{c} \n a] =  \" # x",
+       "[\"\"@0]\"b\"=\"8080\"@1 \"A\"=\"\\7f;\\1f41f;\"@2 \"a]\"=\"\\22;\"@3 ");
+  Case(93, "\tc\t=\t\t\n  [\t'a']\t #\n\t\"a\"\t\n  A  =  1 \n  b=\nb\t= \"a[a]'\"\" ; note\t\n  A  =8080  \n A=  a\u{1f}[a]\n ",
+       "[\"\"@0]\"c\"=\"\"@1 [\"'a'\"@2]\"\\22;a\\22;\"=\"\"@3 \"A\"=\"a\\1f;[a]\"@8{\"1\";\"8080\";\"a\\1f;[a]\";} \"b\"=\"\\22;a[a]'\\22;\\22;\"@6{\"\";\"\\22;a[a]'\\22;\\22;\";} ");
+  Case(2, "\u{feff}a <   \n",
+       "syntax 1");
+  Case(0, "# a = 1\n# [a]\u{d}\n [b  ]\nA=#\u{c}\u{e9}\u{7f} \u{d}\n [A  ] \u{d}\n\u{d}\n",
+       "[\"b\"@3]\"A\"=\"#\\c;\\e9;\\7f;\"@4 [\"A\"@5]");
+  Case(8, "\u{feff}  \u{c9} = \"%(a)s% # x\";x\t\u{d}\n\ta\t: \u{c}'\u{7f}# \u{d}\n c= 1  \u{d}\n  [b  ]  \u{d}\n b\t=\"\" \" \u{d}\n",
+       "[\"\"@0]\"\\c9;\"=\"\\22;%(a)s% # x\\22;;x\"@1 \"a\"=\"\\c;'\\7f;#\"@2 \"c\"=\"1\"@3 [\"b\"@4]\"b\"=\"\\22;\\22; \\22;\"@5 ");
+  Case(24, "c  ",
+       "syntax 1");
+  Case(0, "  \u{d}\n\ta  = \";'\" ; note \nc ='b c\n[A]\n[ a b] \n",
+       "[\"\"@0]\"a\"=\"\\22;;'\\22; ; note\"@2 \"c\"=\"'b c\"@3 [\"A\"@4][\"a b\"@5]");
+  Case(64, "  x;y= 8080\t\u{d}\n\ta\u{d}\n[\"a\"  ] \u{d}\na b  =\u{d}\n  \u{d}\n\ta\t:\t'#' \"\u{d}\n",
+       "[\"\"@0]\"x;y\"=\"8080\"@1 \"a\"=\"\"@2 [\"\\22;a\\22;\"@3]\"a b\"=\"\"@4 \"a\\9;:\\9;'#' \\22;\"=\"\"@6 ");
+  Case(0, "  b=  ' ;%(a)sa[a]' \"\t\u{d}\n\u{d}\nA=  '\u{a0}\u{a0}\u{a0} ;'\u{d}\n # a = 1\u{d}\n\t;\u{d}\n [  b]  \u{d}\n",
+       "[\"\"@0]\"b\"=\"' ;%(a)sa[a]' \\22;\"@1 \"A\"=\"'\\a0;\\a0;\\a0; ;'\"@3 [\"b\"@6]");
+  Case(8, "x#y =\u{feff}\u{c}=\u{85}\t\u{d}\n;\u{d}\n A =  # x\u{feff};\u{a0}\u{d}\n b:yes\t\u{d}\na  :  \u{d}\n",
+       "[\"\"@0]\"x#y\"=\"\\feff;\\c;=\\85;\"@1 \"A\"=\"# x\\feff;;\\a0;\"@3 \"b\"=\"yes\"@4 \"a\"=\"\"@5 ");
+  Case(83, "; [a]\n c  = x\t\n[  x;y]\t\n b=\t\\n\u{c}a\u{c}\t\n\tb=#%(a)sb c\u{85}\u{c}\u{2028}",
+       "duplicate 5");
+  Case(4, "\n  c=  x\na==\n",
+       "[\"\"@0]\"c\"=\"x\"@2 \"a\"=\"=\"@3 ");
+  Case(0, "x#y=\t\"\u{a0}\";x\u{d}\n  c  =x\u{d}\n[ a b] \u{d}\nb\t= '\u{7f}\u{1f41f}#  \u{d}\n \u{a0}a\t=\"'\"\"",
+       "[\"\"@0]\"x#y\"=\"\\22;\\a0;\\22;;x\"@1 \"c\"=\"x\"@2 [\"a b\"@3]\"b\"=\"'\\7f;\\1f41f;#\"@4 \"\\a0;a\"=\"\\22;'\\22;\\22;\"@5 ");
+  Case(0, "\ta=\t ;% \n\t;\n  a\t=\t'[a]';x",
+       "duplicate 3");
+  Case(84, "\ta=\t' ;\"\u{85} \n A\t\n \n\t\u{1f41f}=\t\"\"  \n\ta ;b=\t'#=:'' \"\nb  \nb=\tyes\n A=  =b c\t'  \nA : \u{1f}[a]'\u{e9}#\u{1f41f}",
+       "[\"\"@0]\"a\"=\"\"@5{\"'\";\"\";} \"A\"=\"=b c\\9;'\"@8{\"\";\"=b c\\9;'\";} \"\\1f41f;\"=\"\\22;\\22;\"@4 \"b\"=\"yes\"@7{\"\";\"yes\";} \"A : \\1f;[a]'\\e9;#\\1f41f;\"=\"\"@9 ");
+  Case(39, "a  :b c\u{85}'= \n[\u{e9}] #\n  [A  ]",
+       "syntax 2");
+  Case(2, "  b=\t1  \nc  =  ' ' ; note\u{1a}",
+       "[\"\"@0]\"b\"=\"1\"@1 \"c\"=\"' ' ; note\\1a;\"@2 ");
+  Case(0, "c  : \n\t[c ]  \n  [ a] #\n\t; note\n ;\u{e9}",
+       "syntax 1");
+  Case(16, "b=\t\"\" ; note\t\n [c] ; note\n  \u{e9}=\t\u{1f41f}\u{7f}\u{85}\u{1f}  ",
+       "[\"\"@0]\"b\"=\"\\22;\\22;\"@1 [\"c\"@2]\"\\e9;\"=\"\\1f41f;\\7f;\\85;\\1f;\"@3 ");
+  Case(0, "c\t=  yes\n[\ta]  \n  \n\t[\u{c9} ]\t\nA=\t:\u{85}  \na\u{b}=\" # xa\" ; note\n\ta  =\"\"\" ;  note  \n",
+       "[\"\"@0]\"c\"=\"yes\"@1 [\"a\"@2][\"\\c9;\"@4]\"A\"=\":\\85;\"@5 \"a\\b;\"=\"\\22; # xa\\22; ; note\"@6 \"a\"=\"\\22;\\22;\\22; ;  note\"@7 ");
+  Case(0, "\t[  b\t] \n\t\nb=\t%(a)s # x ",
+       "[\"b\"@1]\"b\"=\"%(a)s # x\"@3 ");
+  Case(0, "x;y =%\u{feff}\u{1f41f}b c#\u{d}\n  [c]\t\u{d}\n\t:=0 [a] ;:\n ;:\n \u{d}\na=\t1 ",
+       "[\"\"@0]\"x;y\"=\"%\\feff;\\1f41f;b c#\"@1 [\"c\"@2]\":\"=\"0 [a] ;:\"@3 \"a\"=\"1\"@6 ");
+  Case(16, "  ;\n \u{1f41f}\t=  =\u{1f}\u{1f41f}%=\na\u{feff}:b=808080  \n[c ]",
+       "[\"\"@0]\"\\1f41f;\"=\"=\\1f;\\1f41f;%=\"@2 \"a\\feff;:b\"=\"808080\"@3 [\"c\"@4]");
+  Case(110, "\u{feff}\t; note\n\tc=x=x",
+       "[\"\"@0]\"c\"=\"x=x\"@2 ")
+END Cases6;
+
+PROCEDURE Cases7(Case: Check; Edit: Change);
+BEGIN
+  Case(0, "a b\t=\t%(a)sa\\\n[b]\n  a\t=yes\n[ c\t]\n\u{e9}=\t\n \n; [a]\n",
+       "[\"\"@0]\"a b\"=\"%(a)sa\\5c;\"@1 [\"b\"@2]\"a\"=\"yes\"@3 [\"c\"@4]\"\\e9;\"=\"\"@5 ");
+  Case(0, " a:b=  \t\u{c}\u{1a0}\t\u{d}\n c\t=   # x\u{1f41f} \u{d}\na = a'=%::",
+       "[\"\"@0]\"a:b\"=\"\\c;\\1a0;\"@1 \"c\"=\"# x\\1f41f;\"@2 \"a\"=\"a'=%::\"@3 ");
+  Case(45, " A=\u{1f}%(a)s\t%\u{c} \na = 8080\n a=  \"\u{85}b c\" ; note\n\t%(a)s\t=  b c\u{85}b c ;\t\n\t; [a]\n \n b=\t'''''\n\t\n#\u{e9}\nA =\u{e9}\" %(a)s\u{c}%(a)s\n  c\t=\t\n",
+       "[\"\"@0]\"A\"=\"\\e9;\\22; %(a)s\\c;%(a)s\"@10{\"\\1f;%(a)s\\9;%\\c;\";\"8080\";\"\\22;\\85;b c\\22; ; note\";\"\\e9;\\22; %(a)s\\c;%(a)s\";} \"%(a)s\"=\"b c\\85;b c ;\"@4 \"b\"=\"'''''\"@7 \"c\"=\"\"@11 ");
+  Case(32, "\u{feff}",
+       "");
+  Case(113, "x#y ='\u{a0}\u{a0}\\n%(a)s'  \n\u{d}\n  [  b\t]\u{d}\n  a:\n [a ]\n  #\u{d}\n  x#y:  a:\u{e9}\"\u{85}\u{1f41f}\u{d}\n  \u{d}\n",
+       "[\"\"@0]\"x#y\"=\"\\a0;\\a0;\\5c;n%(a)s\"@1 [\"b\"@3]\"a:\"=\"\"@4 [\"a\"@5]\"x#y:  a:\\e9;\\22;\\85;\\1f41f;\"=\"\"@7 ");
+  Case(67, "\tb\t:\nb =\"[a]#'\u{2028}\" \"\n\t'a'5  1\n  A  =\t\"\" \u{d}\n\t\u{d}\n",
+       "[\"\"@0]\"b\\9;:\"=\"\"@1 \"b\"=\"\\22;[a]#'\\2028;\\22; \\22;\"@2 \"'a'5  1\"=\"\"@3 \"A\"=\"\\22;\\22;\"@4 ");
+  Case(86, " \u{a0}a:  =: ;\u{1f}\n  a\t: \\n=\\\t\t \n a= \t\n[\tb\t]",
+       "[\"\"@0]\"\\a0;a:\"=\":\"@1 \"a\\9;: \\5c;n\"=\"\\5c;\"@2 \"a\"=\"\"@3 [\"b\"@4]");
+  Case(102, "a\t\u{d}\n3\u{e9}\n \u{e9}=\u{feff}\n\n\t[\"a\"]  \nc=  \n",
+       "[\"\"@0]\"a\"=\"\"@1 \"3\\e9;\"=\"\"@2 \"\\e9;\"=\"\\feff;\"@3 [\"\\22;a\\22;\"@5]\"c\"=\"\"@6 ");
+  Case(0, "\n\t\n:  =:\\ \u{feff} \n [b\t]\n\n DEFAULT=#\t\n [A\t]\n  A=\t ;= # x\n",
+       "[\"\"@0]\":\"=\":\\5c; \\feff;\"@3 [\"b\"@4]\"DEFAULT\"=\"#\"@6 [\"A\"@7]\"A\"=\";= # x\"@8 ");
+  Case(112, "c = \"\u{1f41f}\"\n[  b] \n b  =\u{c}\u{a0} ;\u{1f} \n\"a\"='% # xb c' ; note\n\t#\n A=  \n [ a  ] #\n\t\u{e9}\t\n[A] #\n\t[\t\u{c9}]",
+       "[\"\"@0]\"c\"=\"\\1f41f;\"@1 [\"b\"@2]\"b\"=\"\\c;\\a0;\"@3 \"\\22;a\\22;\"=\"% # xb c\"@4 \"A\"=\"\"@6 [\"a\"@7]\"\\e9;\"=\"\"@8 [\"A\"@9][\"\\c9;\"@10]");
+  Case(0, " b  =; ;\u{12};\t\u{d}\n",
+       "[\"\"@0]\"b\"=\"; ;\\12;;\"@1 ");
+  Case(57, "\t\n\tc  :\t'\u{1f41f}%'\n",
+       "[\"\"@0]\"c\"=\"\\1f41f;%\"@2 ");
+  Case(13, "\t\u{a0}a: \u{1f41f}\\n%\\\t\u{d}\n\u{d}\n\ta  :\u{d}\nb  = x\u{d}\n\t;\u{d}\n; note\u{d}\n ",
+       "[\"\"@0]\"\\a0;a\"=\"\\1f41f;\\5c;n%\\5c;\"@1 \"a\"=\"\"@3 \"b\"=\"x\"@4 ");
+  Case(64, "\u{feff}A=\u{1f}\u{feff}'\u{c}=\n \n# [a]\n\u{a0}a \n\t#\u{e9}\n\n \n\tb =\u{2028}[a]\u{2028};\u{feff}\n  x;y=\t \u{1f41f} ;\u{c}\u{a0}\u{a0}  ",
+       "[\"\"@0]\"A\"=\"\\1f;\\feff;'\\c;=\"@1 \"\\a0;a\"=\"\"@4 \"b\"=\"\\2028;[a]\\2028;;\\feff;\"@8 \"x;y\"=\"\\1f41f; ;\\c;\\a0;\\a0;\"@9 ");
+  Case(4, "\u{feff}c\t='\"'#'  \na=  \":\u{2028}\\n'\t \n\tJ;\n b  =\t=  \t=  \n\tb=x\n\t['a']\t\na=1\n",
+       "syntax 3");
+  Case(88, "\t[a]  ;x\n[ A\t]\n[\tb]\t\n\t\n [  \u{feff}c] \n\tA=1\n",
+       "[\"a\"@1][\"A\"@2][\"b\"@3][\"\\feff;c\"@5]\"A\"=\"1\"@6 ");
+  Case(3, "\u{feff}a  =:\"\u{c}\u{1f41f}:\u{d}\nb= '1\n\t;\n[b\t]\u{d}\n",
+       "[\"\"@0]\"a\"=\":\\22;\\c;\\1f41f;:\"@1 \"b\"=\"'1\"@2 [\"b\"@4]");
+  Case(0, "\u{d}\n  A  =yes\t\u{d}\n  a='\u{1f}%\u{a0}\u{1f41f}';x\u{d}\n\u{d}\n\t\n",
+       "[\"\"@0]\"A\"=\"yes\"@2 \"a\"=\"'\\1f;%\\a0;\\1f41f;';x\"@3 ");
+  Case(49, "\u{feff}  c=\tx  \u{d}\n  #\u{e9}\n[  b ] \n; a = 1\u{d}\nA=\tx \n\u{d}\n\u{d}\n ; [a]\u{d}\n #\n",
+       "[\"\"@0]\"c\"=\"x\"@1 [\"b\"@3]\"A\"=\"x\"@5 ");
+  Case(93, "; note\n[a  ]",
+       "[\"a\"@2]");
+  Case(121, "; [a]\n\t\"a\"\t=\t[a]\u{1f} \n b=\"\" ; note  \na=' # x; ;' \n  c=\t\u{85}'\u{2028}\t\n\n  \u{a0}a=#\u{7f}\u{c}%(a)s\\ns\\n ; \nk\u{e9}:\tx\n",
+       "[\"\"@0]\"\\22;a\\22;\"=\"[a]\\1f;\"@2 \"b\"=\"\"@3 \"a\"=\" # x; ;\"@4 \"c\"=\"\\85;'\\2028;\"@5 \"\\a0;a\"=\"#\\7f;\\c;%(a)s\\5c;ns\\5c;n\"@7 \"k\\e9;\"=\"x\"@8 ");
+  Case(62, "[A]\n",
+       "[\"A\"@1]");
+  Case(20, "\ta=\n\tZb]\n\tA =  [a]\u{2028}\u{feff}\u{a0}\\  ",
+       "syntax 2");
+  Case(0, "[ a]\n\nc\t=''; \n  \u{a0}a= 8080  ",
+       "[\"a\"@1]\"c\"=\"'';\"@3 \"\\a0;a\"=\"8080\"@4 ");
+  Case(32, " \n  \n[b] \n[\tc]\n  c=\t\n",
+       "[\"b\"@3][\"c\"@4]\"c\"=\"\"@5 ");
+  Case(37, "b :%(a)s\t\n  c :\t",
+       "syntax 1");
+  Case(0, "\u{feff} c = :[a]\u{85} ;\n[A\t]  \n[k\u{e9} ]\t\n",
+       "[\"\"@0]\"c\"=\":[a]\\85; ;\"@1 [\"A\"@2][\"k\\e9;\"@3]");
+  Case(98, "\n\t;\u{e9}",
+       "");
+  Case(1, "A\t=Yes\n\n;",
+       "[\"\"@0]\"A\"=\"Yes\"@1 ");
+  Case(109, "A :x\t\nA=x  \na =\"\u{a0} ;[a]\"\n#\u{e9}\n  [b  ]\n  a=\t ",
+       "[\"\"@0]\"a\"=\"\\a0; ;[a]\"@3{\"x\";\"x\";\"\\a0; ;[a]\";} [\"b\"@5]\"a\"=\"\"@6 ");
+  Case(0, "a=\u{a0} \n a=  \"\u{feff}\u{c}b c\u{a0}\" ; note\n\t[ a  ]\t;x\n  c\t=\"\u{1f}\u{1f41f}\\n\"\n  b\t= ''  \n  b\t:  \"[a]%# # x\" \"  ",
+       "duplicate 2");
+  Case(33, " [  A  ]\nc  =\tyes\t\u{d}\n b=  '\t\u{d}\na = \"\u{1f}\"\t\u{d}\n",
+       "[\"A\"@1]\"c\"=\"yes\"@2 \"b\"=\"'\"@3 \"a\"=\"\\1f;\"@4 ");
+  Case(0, "\t\nA =\n a\u{b}=\u{7f}\nb= %'#  \n  'a'  =[a][a]\u{1f}\u{1f41f}\nc=  \u{1f}b c ;\u{c}\n \u{c9}\t=",
+       "[\"\"@0]\"A\"=\"\"@2 \"a\\b;\"=\"\\7f;\"@3 \"b\"=\"%'#\"@4 \"'a'\"=\"[a][a]\\1f;\\1f41f;\"@5 \"c\"=\"\\1f;b c ;\\c;\"@6 \"\\c9;\"=\"\"@7 ");
+  Case(48, "c=  '\u{7f}=' ; note\n[b]\n",
+       "[\"\"@0]\"c\"=\"\\7f;=\"@1 [\"b\"@2]");
+  Case(1, "\u{feff} c  = \"\\'\" ; n\n\n\u{e9}\t=\t'\\n';x  \n # [a]\n a=1\t\nb=\t%;['a]\u{c} \n\t\n\n",
+       "[\"\"@0]\"c\"=\"\\22;\\5c;'\\22; ; n\"@1 \"\\e9;\"=\"'\\5c;n';x\"@3 \"a\"=\"1\"@5 \"b\"=\"%;['a]\\c;\"@6 ");
+  Case(1, "[A  ]",
+       "[\"A\"@1]");
+  Case(0, "\n[\tx;y] b",
+       "syntax 2");
+  Case(0, "\u{feff};\u{e9}\u{d}\n  ;\u{e9}\u{d}\nc\t= \t'a'' # x\u{d}\nA=  \u{d}\n[x#y]\u{d}\n",
+       "[\"\"@0]\"c\"=\"'a'' # x\"@3 \"A\"=\"\"@4 [\"x#y\"@5]");
+  Case(32, "  \na  =\nA= \u{feff}a\u{c}\u{85} \t\n; note\n",
+       "[\"\"@0]\"a\"=\"\"@2 \"A\"=\"\\feff;a\\c;\\85;\"@3 ");
+  Case(0, "\u{feff}b = '' ; note \n c=8 c=8080\n[b ]",
+       "[\"\"@0]\"b\"=\"'' ; note\"@1 \"c\"=\"8 c=8080\"@2 [\"b\"@3]");
+  Case(0, " A\t= 8080  \n[\t\u{e9}]  \n\u{a0}a = \n;\u{e9}\n [b]\n#\u{e9}\u{d}\n \nA=  %\"'\u{2028}\n",
+       "[\"\"@0]\"A\"=\"8080\"@1 [\"\\e9;\"@2]\"\\a0;a\"=\"\"@3 [\"b\"@5]\"A\"=\"%\\22;'\\2028;\"@8 ");
+  Case(0, "a =\\n\u{c};\u{2028}\u{e9}\t\nx;y=a\u{1b}=b c\n",
+       "[\"\"@0]\"a\"=\"\\5c;n\\c;;\\2028;\\e9;\"@1 \"x;y\"=\"a\\1b;=b c\"@2 ");
+  Case(0, " a:b  = '#\\'\u{d}\nb=x\n  \u{1f41f}=  ;\u{7f} # x \n['a' ] \u{d}\n\n",
+       "[\"\"@0]\"a:b\"=\"'#\\5c;'\"@1 \"b\"=\"x\"@2 \"\\1f41f;\"=\";\\7f; # x\"@3 [\"'a'\"@4]");
+  Case(99, "c  =\t'a \u{d}\n\u{c9}  =a\u{1f}\u{1f}[a] \u{d}\nA =[a]\u{a0}\u{85}a\u{1f41f}\\n  \u{d}\n  x#y =yeses\u{d}\nA:\\ a\u{feff}  \u{d}\n",
+       "[\"\"@0]\"c\"=\"'a\"@1 \"\\c9;\"=\"a\\1f;\\1f;[a]\"@2 \"A\"=\"[a]\\a0;\\85;a\\1f41f;\\5c;n\"@3 \"x#y\"=\"yeses\"@4 \"A:\\5c; a\\feff;\"=\"\"@5 ");
+  Case(0, "\u{e9}\t=\t\u{d}\n;\u{e9}",
+       "[\"\"@0]\"\\e9;\"=\"\"@1 ");
+  Case(0, "c= \u{1f}\t\u{a0} # x \u{d}\n#\u{d}\n \u{d}\n  [\tb  ]\u{d}\n\u{d}\n\t; a = 1\u{d}\n; a = 1\u{d}\n  a ;b=[a]=\u{85}b c\u{a0}b c\u{d}\n",
+       "[\"\"@0]\"c\"=\"\\1f;\\9;\\a0; # x\"@1 [\"b\"@4]\"a ;b\"=\"[a]=\\85;b c\\a0;b c\"@8 ");
+  Case(2, "c  =\";\u{feff}=\"\u{d}\n",
+       "[\"\"@0]\"c\"=\"\\22;;\\feff;=\\22;\"@1 ");
+  Case(4, "\u{d}\n\tb= \"[a\\ # x''  ",
+       "[\"\"@0]\"b\"=\"\\22;[a\\5c; # x''\"@2 ");
+  Case(16, "; [a]\n\nA  =  \n\na\t='%\"'\t:=\\n  \n; a1\n",
+       "[\"\"@0]\"A\"=\"\"@3 \"a\"=\"'%\\22;'\\9;:=\\5c;n\"@5 ");
+  Case(0, "  ;\u{e9}\nA:\u{7f}%(a)s=\u{2028}a\u{feff} \n \nc\t=yes\n\na ;b\t=\t'\t\u{feff}  ;';x  ",
+       "[\"\"@0]\"A:\\7f;%(a)s\"=\"\\2028;a\\feff;\"@2 \"c\"=\"yes\"@4 \"a ;b\"=\"'\\9;\\feff;  ;';x\"@6 ")
+END Cases7;
+
+PROCEDURE Cases8(Case: Check; Edit: Change);
+BEGIN
+  Case(109, "\tDEFAULT  =1 \n\n\t; [a]\n\tx#y = \u{d}\n",
+       "[\"\"@0]\"DEFAULT\"=\"1\"@1 \"x#y\"=\"\"@4 ");
+  Case(0, "\u{feff} a=\tx\u{d}\n\u{d}\nc\t=#  \u{d}\nA\t=\u{1f}%(a)s\\n\u{c}  \u{d}\n \u{d}\n",
+       "[\"\"@0]\"a\"=\"x\"@1 \"c\"=\"#\"@3 \"A\"=\"\\1f;%(a)s\\5c;n\\c;\"@4 ");
+  Case(88, "\n\"a\"\t:\u{1f}\t'a:\t\nb\t=  x\n\t;\n\t\n\n[  c]\n;\nc  ='\"'';x\tP",
+       "[\"\"@0]\"\\22;a\\22;\"=\"\\1f;\\9;'a:\"@2 \"b\"=\"x\"@3 [\"c\"@7]\"c\"=\"'\\22;'';x\\9;P\"@9 ");
+  Case(0, "\u{feff}[ a\u{b}] \u{d}\n#\u{e9}\u{d}\n b\t=\t\"\u{2028}\u{1f}'\t\u{d}\n\tb\t:'''=;'\u{d}\n\tc =\u{7f}#\u{1f}\u{7f}%\u{d}\n\t; [a]\u{d}\n",
+       "[\"a\\b;\"@1]\"b\"=\"\\22;\\2028;\\1f;'\"@3 \"b\\9;:'''\"=\";'\"@4 \"c\"=\"\\7f;#\\1f;\\7f;%\"@5 ");
+  Case(0, " A=\u{85}'\t\n  # note\n\tA  =\t'[a]'  \n\t\u{e9} =[a]\n  A: '%: ' \"",
+       "duplicate 3");
+  Case(0, "[b]\nA\t= \u{c}\u{2028}\u{a0}'\\n\t\n\n",
+       "[\"b\"@1]\"A\"=\"\\c;\\2028;\\a0;'\\5c;n\"@2 ");
+  Case(0, " DEFAULT=:\u{1f}\t\"\n[ a ;b\t] #",
+       "syntax 2");
+  Case(51, "c=  x\na=\t  \nc=[a]\u{a0} # x\t  ",
+       "duplicate 3");
+  Case(8, "#\u{e9}\nb: %(a)s # x # x [a]\u{2028}%\n[  k\u{e9}  ]\n\n[b]\t",
+       "[\"\"@0]\"b\"=\"%(a)s # x # x [a]\\2028;%\"@2 [\"k\\e9;\"@3][\"b\"@5]");
+  Case(10, " [ b]  b\n\t[  a]\t ; note\n a",
+       "syntax 1");
+  Case(0, "b = \"\"\n",
+       "[\"\"@0]\"b\"=\"\\22;\\22;\"@1 ");
+  Case(0, "\ta= \"%(a)s\"\nb=\u{e9}",
+       "[\"\"@0]\"a\"=\"\\22;%(a)s\\22;\"@1 \"b\"=\"\\e9;\"@2 ");
+  Case(58, "\ta='' ; note\u{d}\n  #\u{e9}\u{d}\nc  :  %#\\\u{7f}\u{feff}  \u{d}\n\t\u{d}\nb  =$ x  \u{d}\n[\tb  ] \u{d}\nA  S  \u{d}\n c='b c' ; note\u{d}\nb:\t\u{1f41f}\t'#;\u{d}\n",
+       "syntax 7");
+  Case(0, "A:: \"\u{1f} ",
+       "syntax 1");
+  Case(0, "b=#' ;\n  b\t:  '\u{a0}' ; note\n  [\ta  ] ; note",
+       "syntax 2");
+  Case(0, "\u{feff}b =%#\u{d}\n\t[\ta\u{b}] \u{d}\n%(a)s ='\\'\"'\u{d}\nc\t=  1 \u{d}\n",
+       "[\"\"@0]\"b\"=\"%#\"@1 [\"a\\b;\"@2]\"%(a)s\"=\"'\\5c;'\\22;'\"@3 \"c\"=\"1\"@4 ");
+  Case(1, "c =b b c %% \n#",
+       "[\"\"@0]\"c\"=\"b b c %%\"@1 ");
+  Case(0, "A=  x\u{d}\n  #\u{e9}\u{d}\n  a b\t=\u{c} \u{d}\n# note\u{d}\n; note\u{d}\n e\u{d}\n [\tc]\u{d}\n;\u{d}\n  \u{d}\n\ta=  \u{d}\n\t# note\u{d}\n",
+       "syntax 6");
+  Case(115, " b=''  \n",
+       "[\"\"@0]\"b\"=\"\"@1 ");
+  Case(0, "\tx#y\t=\t\u{d}\n\ta=  '[a]' \"  \u{d}\n\t#\u{e9}\u{d}\n b=  \"\u{e9}:\"\u{1f41f}\"\u{d}\n\u{d}\n \u{d}\n  A\t=  '\u{2028}a%(a)s \u{d}\n",
+       "[\"\"@0]\"x#y\"=\"\"@1 \"a\"=\"'[a]' \\22;\"@2 \"b\"=\"\\22;\\e9;:\\22;\\1f41f;\\22;\"@4 \"A\"=\"'\\2028;a%(a)s\"@7 ");
+  Edit(0, "", 1, "a", "k", "v",
+       "\"[a]\\a;k = v\\a;\"");
+  Edit(0, "", 1, "", "k", "v",
+       "\"k = v\\a;\"");
+  Edit(0, "; note\n", 1, "", "k", "v",
+       "\"k = v\\a;; note\\a;\"");
+  Edit(0, "; note", 1, "a", "k", "v",
+       "\"; note\\a;\\a;[a]\\a;k = v\"");
+  Edit(0, "[a]", 1, "a", "k", "v",
+       "\"[a]\\a;k = v\"");
+  Edit(0, "[a]\u{d}\n\u{d}\n[b]\u{d}\n", 1, "a", "k", "v",
+       "\"[a]\\d;\\a;k = v\\d;\\a;\\d;\\a;[b]\\d;\\a;\"");
+  Edit(0, "x=1\u{d}\n; note", 1, "", "k", "v",
+       "\"x=1\\d;\\a;k=v\\d;\\a;; note\"");
+  Edit(0, "x=1\n \n", 1, "b", "k", "v",
+       "\"x=1\\a; \\a;[b]\\a;k=v\\a;\"");
+  Edit(0, "x=", 1, "", "x", "1",
+       "\"x=1\"");
+  Edit(0, "x =", 1, "", "x", "1",
+       "\"x = 1\"");
+  Edit(0, "x = \n", 1, "", "x", "1",
+       "\"x = 1 \\a;\"");
+  Edit(0, "x = \"1\"\n", 1, "", "x", "2 ",
+       "an INI file cannot hold this name or value");
+  Edit(0, "x = \"1\"\n", 1, "", "x", "say \"hi\"",
+       "\"x = say \\22;hi\\22;\\a;\"");
+  Edit(0, "x = '1'\n", 1, "", "x", "it's",
+       "\"x = it's\\a;\"");
+  Edit(0, "x = 1 ; note\n", 1, "", "x", "",
+       "\"x = \\a;\"");
+  Edit(0, "x =  ; note\n", 1, "", "x", "2",
+       "\"x =  2\\a;\"");
+  Edit(0, "x = 1 ; note\n", 1, "", "x", "a ; b",
+       "\"x = a ; b\\a;\"");
+  Edit(0, "x=1\n", 1, "", "y", " b",
+       "an INI file cannot hold this name or value");
+  Edit(0, "x=1\n", 1, "", "y", ";b",
+       "\"x=1\\a;y=;b\\a;\"");
+  Edit(0, "x = 1\n", 1, "", "y", ";b",
+       "\"x = 1\\a;y = ;b\\a;\"");
+  Edit(0, "\u{feff}x=1\n", 1, "", "\u{feff}k", "1",
+       "\"\\feff;x=1\\a;\\feff;k=1\\a;\"");
+  Edit(0, "[a]\n", 1, "", "\u{feff}k", "1",
+       "an INI file cannot hold this name or value");
+  Edit(0, "x=1\n", 1, "a]", "k", "1",
+       "an INI file cannot hold this name or value");
+  Edit(32, "", 1, "a", "k", "v",
+       "\"[a]\\a;k = v\\a;\"");
+  Edit(32, "", 1, "", "k", "v",
+       "\"k = v\\a;\"");
+  Edit(32, "; note\n", 1, "", "k", "v",
+       "\"k = v\\a;; note\\a;\"");
+  Edit(32, "; note", 1, "a", "k", "v",
+       "\"; note\\a;\\a;[a]\\a;k = v\"");
+  Edit(32, "[a]", 1, "a", "k", "v",
+       "\"[a]\\a;k = v\"");
+  Edit(32, "[a]\u{d}\n\u{d}\n[b]\u{d}\n", 1, "a", "k", "v",
+       "\"[a]\\d;\\a;k = v\\d;\\a;\\d;\\a;[b]\\d;\\a;\"");
+  Edit(32, "x=1\u{d}\n; note", 1, "", "k", "v",
+       "\"x=1\\d;\\a;k=v\\d;\\a;; note\"")
+END Cases8;
+
+PROCEDURE Cases9(Case: Check; Edit: Change);
+BEGIN
+  Edit(32, "x=1\n \n", 1, "b", "k", "v",
+       "\"x=1\\a; \\a;[b]\\a;k=v\\a;\"");
+  Edit(32, "x=", 1, "", "x", "1",
+       "\"x=1\"");
+  Edit(32, "x =", 1, "", "x", "1",
+       "\"x = 1\"");
+  Edit(32, "x = \n", 1, "", "x", "1",
+       "\"x = 1 \\a;\"");
+  Edit(32, "x = \"1\"\n", 1, "", "x", "2 ",
+       "\"x = \\22;2 \\22;\\a;\"");
+  Edit(32, "x = \"1\"\n", 1, "", "x", "say \"hi\"",
+       "\"x = say \\22;hi\\22;\\a;\"");
+  Edit(32, "x = '1'\n", 1, "", "x", "it's",
+       "\"x = it's\\a;\"");
+  Edit(32, "x = 1 ; note\n", 1, "", "x", "",
+       "\"x = \\a;\"");
+  Edit(32, "x =  ; note\n", 1, "", "x", "2",
+       "\"x =  2\\a;\"");
+  Edit(32, "x = 1 ; note\n", 1, "", "x", "a ; b",
+       "\"x = a ; b\\a;\"");
+  Edit(32, "x=1\n", 1, "", "y", " b",
+       "\"x=1\\a;y=\\22; b\\22;\\a;\"");
+  Edit(32, "x=1\n", 1, "", "y", ";b",
+       "\"x=1\\a;y=;b\\a;\"");
+  Edit(32, "x = 1\n", 1, "", "y", ";b",
+       "\"x = 1\\a;y = ;b\\a;\"");
+  Edit(32, "\u{feff}x=1\n", 1, "", "\u{feff}k", "1",
+       "\"\\feff;x=1\\a;\\feff;k=1\\a;\"");
+  Edit(32, "[a]\n", 1, "", "\u{feff}k", "1",
+       "an INI file cannot hold this name or value");
+  Edit(32, "x=1\n", 1, "a]", "k", "1",
+       "an INI file cannot hold this name or value");
+  Edit(16, "", 1, "a", "k", "v",
+       "\"[a]\\a;k = v\\a;\"");
+  Edit(16, "", 1, "", "k", "v",
+       "\"k = v\\a;\"");
+  Edit(16, "; note\n", 1, "", "k", "v",
+       "\"k = v\\a;; note\\a;\"");
+  Edit(16, "; note", 1, "a", "k", "v",
+       "\"; note\\a;\\a;[a]\\a;k = v\"");
+  Edit(16, "[a]", 1, "a", "k", "v",
+       "\"[a]\\a;k = v\"");
+  Edit(16, "[a]\u{d}\n\u{d}\n[b]\u{d}\n", 1, "a", "k", "v",
+       "\"[a]\\d;\\a;k = v\\d;\\a;\\d;\\a;[b]\\d;\\a;\"");
+  Edit(16, "x=1\u{d}\n; note", 1, "", "k", "v",
+       "\"x=1\\d;\\a;k=v\\d;\\a;; note\"");
+  Edit(16, "x=1\n \n", 1, "b", "k", "v",
+       "\"x=1\\a; \\a;[b]\\a;k=v\\a;\"");
+  Edit(16, "x=", 1, "", "x", "1",
+       "\"x=1\"");
+  Edit(16, "x =", 1, "", "x", "1",
+       "\"x = 1\"");
+  Edit(16, "x = \n", 1, "", "x", "1",
+       "\"x = 1 \\a;\"");
+  Edit(16, "x = \"1\"\n", 1, "", "x", "2 ",
+       "an INI file cannot hold this name or value");
+  Edit(16, "x = \"1\"\n", 1, "", "x", "say \"hi\"",
+       "\"x = say \\22;hi\\22;\\a;\"");
+  Edit(16, "x = '1'\n", 1, "", "x", "it's",
+       "\"x = it's\\a;\"");
+  Edit(16, "x = 1 ; note\n", 1, "", "x", "",
+       "\"x =  ; note\\a;\"");
+  Edit(16, "x =  ; note\n", 1, "", "x", "2",
+       "\"x = 2  ; note\\a;\"");
+  Edit(16, "x = 1 ; note\n", 1, "", "x", "a ; b",
+       "an INI file cannot hold this name or value");
+  Edit(16, "x=1\n", 1, "", "y", " b",
+       "an INI file cannot hold this name or value");
+  Edit(16, "x=1\n", 1, "", "y", ";b",
+       "\"x=1\\a;y=;b\\a;\"");
+  Edit(16, "x = 1\n", 1, "", "y", ";b",
+       "an INI file cannot hold this name or value");
+  Edit(16, "\u{feff}x=1\n", 1, "", "\u{feff}k", "1",
+       "\"\\feff;x=1\\a;\\feff;k=1\\a;\"");
+  Edit(16, "[a]\n", 1, "", "\u{feff}k", "1",
+       "an INI file cannot hold this name or value");
+  Edit(16, "x=1\n", 1, "a]", "k", "1",
+       "an INI file cannot hold this name or value");
+  Edit(48, "", 1, "a", "k", "v",
+       "\"[a]\\a;k = v\\a;\"");
+  Edit(48, "", 1, "", "k", "v",
+       "\"k = v\\a;\"");
+  Edit(48, "; note\n", 1, "", "k", "v",
+       "\"k = v\\a;; note\\a;\"");
+  Edit(48, "; note", 1, "a", "k", "v",
+       "\"; note\\a;\\a;[a]\\a;k = v\"");
+  Edit(48, "[a]", 1, "a", "k", "v",
+       "\"[a]\\a;k = v\"");
+  Edit(48, "[a]\u{d}\n\u{d}\n[b]\u{d}\n", 1, "a", "k", "v",
+       "\"[a]\\d;\\a;k = v\\d;\\a;\\d;\\a;[b]\\d;\\a;\"");
+  Edit(48, "x=1\u{d}\n; note", 1, "", "k", "v",
+       "\"x=1\\d;\\a;k=v\\d;\\a;; note\"");
+  Edit(48, "x=1\n \n", 1, "b", "k", "v",
+       "\"x=1\\a; \\a;[b]\\a;k=v\\a;\"");
+  Edit(48, "x=", 1, "", "x", "1",
+       "\"x=1\"");
+  Edit(48, "x =", 1, "", "x", "1",
+       "\"x = 1\"");
+  Edit(48, "x = \n", 1, "", "x", "1",
+       "\"x = 1 \\a;\"")
+END Cases9;
+
+PROCEDURE Cases10(Case: Check; Edit: Change);
+BEGIN
+  Edit(48, "x = \"1\"\n", 1, "", "x", "2 ",
+       "\"x = \\22;2 \\22;\\a;\"");
+  Edit(48, "x = \"1\"\n", 1, "", "x", "say \"hi\"",
+       "\"x = say \\22;hi\\22;\\a;\"");
+  Edit(48, "x = '1'\n", 1, "", "x", "it's",
+       "\"x = it's\\a;\"");
+  Edit(48, "x = 1 ; note\n", 1, "", "x", "",
+       "\"x =  ; note\\a;\"");
+  Edit(48, "x =  ; note\n", 1, "", "x", "2",
+       "\"x = 2  ; note\\a;\"");
+  Edit(48, "x = 1 ; note\n", 1, "", "x", "a ; b",
+       "\"x = \\22;a ; b\\22; ; note\\a;\"");
+  Edit(48, "x=1\n", 1, "", "y", " b",
+       "\"x=1\\a;y=\\22; b\\22;\\a;\"");
+  Edit(48, "x=1\n", 1, "", "y", ";b",
+       "\"x=1\\a;y=;b\\a;\"");
+  Edit(48, "x = 1\n", 1, "", "y", ";b",
+       "\"x = 1\\a;y = \\22;;b\\22;\\a;\"");
+  Edit(48, "\u{feff}x=1\n", 1, "", "\u{feff}k", "1",
+       "\"\\feff;x=1\\a;\\feff;k=1\\a;\"");
+  Edit(48, "[a]\n", 1, "", "\u{feff}k", "1",
+       "an INI file cannot hold this name or value");
+  Edit(48, "x=1\n", 1, "a]", "k", "1",
+       "an INI file cannot hold this name or value");
+  Edit(80, "", 1, "a", "k", "v",
+       "\"[a]\\a;k = v\\a;\"");
+  Edit(80, "", 1, "", "k", "v",
+       "\"k = v\\a;\"");
+  Edit(80, "; note\n", 1, "", "k", "v",
+       "\"k = v\\a;; note\\a;\"");
+  Edit(80, "; note", 1, "a", "k", "v",
+       "\"; note\\a;\\a;[a]\\a;k = v\"");
+  Edit(80, "[a]", 1, "a", "k", "v",
+       "\"[a]\\a;k = v\"");
+  Edit(80, "[a]\u{d}\n\u{d}\n[b]\u{d}\n", 1, "a", "k", "v",
+       "\"[a]\\d;\\a;k = v\\d;\\a;\\d;\\a;[b]\\d;\\a;\"");
+  Edit(80, "x=1\u{d}\n; note", 1, "", "k", "v",
+       "\"x=1\\d;\\a;k=v\\d;\\a;; note\"");
+  Edit(80, "x=1\n \n", 1, "b", "k", "v",
+       "\"x=1\\a; \\a;[b]\\a;k=v\\a;\"");
+  Edit(80, "x=", 1, "", "x", "1",
+       "\"x=1\"");
+  Edit(80, "x =", 1, "", "x", "1",
+       "\"x = 1\"");
+  Edit(80, "x = \n", 1, "", "x", "1",
+       "\"x = 1 \\a;\"");
+  Edit(80, "x = \"1\"\n", 1, "", "x", "2 ",
+       "an INI file cannot hold this name or value");
+  Edit(80, "x = \"1\"\n", 1, "", "x", "say \"hi\"",
+       "\"x = say \\22;hi\\22;\\a;\"");
+  Edit(80, "x = '1'\n", 1, "", "x", "it's",
+       "\"x = it's\\a;\"");
+  Edit(80, "x = 1 ; note\n", 1, "", "x", "",
+       "\"x =  ; note\\a;\"");
+  Edit(80, "x =  ; note\n", 1, "", "x", "2",
+       "\"x = 2  ; note\\a;\"");
+  Edit(80, "x = 1 ; note\n", 1, "", "x", "a ; b",
+       "an INI file cannot hold this name or value");
+  Edit(80, "x=1\n", 1, "", "y", " b",
+       "an INI file cannot hold this name or value");
+  Edit(80, "x=1\n", 1, "", "y", ";b",
+       "\"x=1\\a;y=;b\\a;\"");
+  Edit(80, "x = 1\n", 1, "", "y", ";b",
+       "an INI file cannot hold this name or value");
+  Edit(80, "\u{feff}x=1\n", 1, "", "\u{feff}k", "1",
+       "\"\\feff;x=1\\a;\\feff;k=1\\a;\"");
+  Edit(80, "[a]\n", 1, "", "\u{feff}k", "1",
+       "an INI file cannot hold this name or value");
+  Edit(80, "x=1\n", 1, "a]", "k", "1",
+       "an INI file cannot hold this name or value");
+  Edit(7, "", 1, "a", "k", "v",
+       "\"[a]\\a;k = v\\a;\"");
+  Edit(7, "", 1, "", "k", "v",
+       "\"k = v\\a;\"");
+  Edit(7, "; note\n", 1, "", "k", "v",
+       "\"k = v\\a;; note\\a;\"");
+  Edit(7, "; note", 1, "a", "k", "v",
+       "\"; note\\a;\\a;[a]\\a;k = v\"");
+  Edit(7, "[a]", 1, "a", "k", "v",
+       "\"[a]\\a;k = v\"");
+  Edit(7, "[a]\u{d}\n\u{d}\n[b]\u{d}\n", 1, "a", "k", "v",
+       "\"[a]\\d;\\a;k = v\\d;\\a;\\d;\\a;[b]\\d;\\a;\"");
+  Edit(7, "x=1\u{d}\n; note", 1, "", "k", "v",
+       "\"x=1\\d;\\a;k=v\\d;\\a;; note\"");
+  Edit(7, "x=1\n \n", 1, "b", "k", "v",
+       "\"x=1\\a; \\a;[b]\\a;k=v\\a;\"");
+  Edit(7, "x=", 1, "", "x", "1",
+       "\"x=1\"");
+  Edit(7, "x =", 1, "", "x", "1",
+       "\"x = 1\"");
+  Edit(7, "x = \n", 1, "", "x", "1",
+       "\"x = 1 \\a;\"");
+  Edit(7, "x = \"1\"\n", 1, "", "x", "2 ",
+       "an INI file cannot hold this name or value");
+  Edit(7, "x = \"1\"\n", 1, "", "x", "say \"hi\"",
+       "\"x = say \\22;hi\\22;\\a;\"");
+  Edit(7, "x = '1'\n", 1, "", "x", "it's",
+       "\"x = it's\\a;\"");
+  Edit(7, "x = 1 ; note\n", 1, "", "x", "",
+       "\"x = \\a;\"")
+END Cases10;
+
+PROCEDURE Cases11(Case: Check; Edit: Change);
+BEGIN
+  Edit(7, "x =  ; note\n", 1, "", "x", "2",
+       "\"x =  2\\a;\"");
+  Edit(7, "x = 1 ; note\n", 1, "", "x", "a ; b",
+       "\"x = a ; b\\a;\"");
+  Edit(7, "x=1\n", 1, "", "y", " b",
+       "an INI file cannot hold this name or value");
+  Edit(7, "x=1\n", 1, "", "y", ";b",
+       "\"x=1\\a;y=;b\\a;\"");
+  Edit(7, "x = 1\n", 1, "", "y", ";b",
+       "\"x = 1\\a;y = ;b\\a;\"");
+  Edit(7, "\u{feff}x=1\n", 1, "", "\u{feff}k", "1",
+       "\"\\feff;x=1\\a;\\feff;k=1\\a;\"");
+  Edit(7, "[a]\n", 1, "", "\u{feff}k", "1",
+       "an INI file cannot hold this name or value");
+  Edit(7, "x=1\n", 1, "a]", "k", "1",
+       "an INI file cannot hold this name or value");
+  Edit(8, "", 1, "a", "k", "v",
+       "\"[a]\\a;k = v\\a;\"");
+  Edit(8, "", 1, "", "k", "v",
+       "\"k = v\\a;\"");
+  Edit(8, "; note\n", 1, "", "k", "v",
+       "\"k = v\\a;; note\\a;\"");
+  Edit(8, "; note", 1, "a", "k", "v",
+       "\"; note\\a;\\a;[a]\\a;k = v\"");
+  Edit(8, "[a]", 1, "a", "k", "v",
+       "\"[a]\\a;k = v\"");
+  Edit(8, "[a]\u{d}\n\u{d}\n[b]\u{d}\n", 1, "a", "k", "v",
+       "\"[a]\\d;\\a;k = v\\d;\\a;\\d;\\a;[b]\\d;\\a;\"");
+  Edit(8, "x=1\u{d}\n; note", 1, "", "k", "v",
+       "\"x=1\\d;\\a;k=v\\d;\\a;; note\"");
+  Edit(8, "x=1\n \n", 1, "b", "k", "v",
+       "\"x=1\\a; \\a;[b]\\a;k=v\\a;\"");
+  Edit(8, "x=", 1, "", "x", "1",
+       "\"x=1\"");
+  Edit(8, "x =", 1, "", "x", "1",
+       "\"x = 1\"");
+  Edit(8, "x = \n", 1, "", "x", "1",
+       "\"x = 1 \\a;\"");
+  Edit(8, "x = \"1\"\n", 1, "", "x", "2 ",
+       "an INI file cannot hold this name or value");
+  Edit(8, "x = \"1\"\n", 1, "", "x", "say \"hi\"",
+       "\"x = say \\22;hi\\22;\\a;\"");
+  Edit(8, "x = '1'\n", 1, "", "x", "it's",
+       "\"x = it's\\a;\"");
+  Edit(8, "x = 1 ; note\n", 1, "", "x", "",
+       "\"x = \\a;\"");
+  Edit(8, "x =  ; note\n", 1, "", "x", "2",
+       "\"x =  2\\a;\"");
+  Edit(8, "x = 1 ; note\n", 1, "", "x", "a ; b",
+       "\"x = a ; b\\a;\"");
+  Edit(8, "x=1\n", 1, "", "y", " b",
+       "an INI file cannot hold this name or value");
+  Edit(8, "x=1\n", 1, "", "y", ";b",
+       "\"x=1\\a;y=;b\\a;\"");
+  Edit(8, "x = 1\n", 1, "", "y", ";b",
+       "\"x = 1\\a;y = ;b\\a;\"");
+  Edit(8, "\u{feff}x=1\n", 1, "", "\u{feff}k", "1",
+       "\"\\feff;x=1\\a;\\feff;k=1\\a;\"");
+  Edit(8, "[a]\n", 1, "", "\u{feff}k", "1",
+       "an INI file cannot hold this name or value");
+  Edit(8, "x=1\n", 1, "a]", "k", "1",
+       "an INI file cannot hold this name or value");
+  Edit(0, "a=1\n\u{feff}b=2\n", 2, "", "a", "",
+       "an INI file cannot hold this name or value");
+  Edit(6, "[a]\nx=1\n[b]\nx=1\n[a]\nx=2\ny=3\nx=4", 2, "a", "x", "",
+       "\"[a]\\a;[b]\\a;x=1\\a;[a]\\a;y=3\\a;\"");
+  Edit(1, "Ab = 1\nb=2", 2, "", "aB", "",
+       "\"b=2\"");
+  Edit(80, "a ; note\nb", 1, "", "a", "1",
+       "\"a = 1 ; note\\a;b\"");
+  Edit(64, "x=1\na", 1, "", "a", "1",
+       "\"x=1\\a;a=1\"");
+  Edit(4, "x=1\nx=2\n", 1, "", "x", "3",
+       "\"x=1\\a;x=3\\a;\"");
+  Edit(2, "[a]\nx=1\n[b]\n[a]\n[c]\n", 1, "a", "y", "2",
+       "\"[a]\\a;x=1\\a;[b]\\a;[a]\\a;y=2\\a;[c]\\a;\"");
+  Edit(40, "\t[c  ] \n", 2, "a", "a", "\" ; '",
+       "there is no such section or key");
+  Edit(1, "A=  x \u{d}\n\t[ b ]\t\n", 1, "b", "c", "[a]\\[a]=\"#",
+       "\"A=  x \\d;\\a;\\9;[ b ]\\9;\\a;c = [a]\\5c;[a]=\\22;#\\d;\\a;\"");
+  Edit(67, " %(a)s=  \"\\\u{a0} ;\";x  \n  b=  \n[c]\nA  =\t\"# # x\"\n\n\t", 2, "c", "A", "\" # x\t\"",
+       "\" %(a)s=  \\22;\\5c;\\a0; ;\\22;;x  \\a;  b=  \\a;[c]\\a;\\a;\\9;\"");
+  Edit(110, "\tA\t=\t8080\n\t;\u{e9}\n", 1, "", "c", "\t",
+       "\"\\9;A\\9;=\\9;8080\\a;c = \\22;\\9;\\22;\\a;\\9;;\\e9;\\a;\"");
+  Edit(0, "\n  c =\t[a][a]a \n; a = 1\n\"a\"= 1\n; [a]", 1, "", "\u{a0}a", "\" ;\u{c} # x\" \"",
+       "\"\\a;  c =\\9;[a][a]a \\a;; a = 1\\a;\\22;a\\22;= 1\\a;\\a0;a = \\22; ;\\c; # x\\22; \\22;\\a;; [a]\"");
+  Edit(33, "[b  ] \nc=  \u{7f}\u{1f41f}#\u{c}\"\t  \n\n'a'\t=  \u{e9}='a\u{e9}\u{e9}  \nA = a]\u{c}\" ; note\n\n", 1, "", "a", "",
+       "\"a = \\a;[b  ] \\a;c=  \\7f;\\1f41f;#\\c;\\22;\\9;  \\a;\\a;'a'\\9;=  \\e9;='a\\e9;\\e9;  \\a;A = a]\\c;\\22; ; note\\a;\\a;\"");
+  Edit(0, "\n # [a]\n A = '\u{e9}' \"  \n b  =\n # a = 1\n \u{e9}=yes\n[\tk\u{e9} ] \nc = '\u{7f}'  \n[\ta b]\nDEFAULT=\"\";x\t\n", 1, "k\u{e9}", "c", "a\nb",
+       "an INI file cannot hold this name or value");
+  Edit(32, "\t;\u{e9}\nA= \u{1f}%%\n", 1, "", "A", "\n[x]\na=1",
+       "an INI file cannot hold this name or value");
+  Edit(0, " c=1\t\n  [\ta  ] \n# a = 1\nc\t=\"\u{feff}\u{1f}\" \"\n[b]\n  a=\t; ", 1, "[a", "a b", "",
+       "\" c=1\\9;\\a;  [\\9;a  ] \\a;# a = 1\\a;c\\9;=\\22;\\feff;\\1f;\\22; \\22;\\a;[b]\\a;  a=\\9;; \\a;\\a;[[a]\\a;a b=\"");
+  Edit(81, "\u{feff}  ; note\u{d}\n\ta:b\t=  \"\u{2028}\u{2028}\\a\"\u{d}\n#\n", 2, "\u{feff}a", "A", "\"\"",
+       "there is no such section or key");
+  Edit(87, "[  : ] ; note", 1, ":", "a:b", "\"",
+       "\"[  : ] ; note\\a;a:b = \\22;\"");
+  Edit(2, "\u{feff}b\t= \u{7f}'\u{2028}\u{d}\n\u{d}\nc=\t\"\u{1f}%(a)s\u{1f41f}\t\"\u{d}\n  \u{a0}a =  \"  \u{d}\n\t\u{d}\n # [a]\u{d}\n", 1, "", "b", "yes",
+       "\"\\feff;b\\9;= yes\\d;\\a;\\d;\\a;c=\\9;\\22;\\1f;%(a)s\\1f41f;\\9;\\22;\\d;\\a;  \\a0;a =  \\22;  \\d;\\a;\\9;\\d;\\a; # [a]\\d;\\a;\"")
+END Cases11;
+
+PROCEDURE Cases12(Case: Check; Edit: Change);
+BEGIN
+  Edit(0, "\t[b]  \n  b ='%:='\t\n;\n  [c ]  \na  =\u{1f} \n  b=\u{1f}\u{e9}\n \n\n", 1, "new", "a", "\"#\"",
+       "\"\\9;[b]  \\a;  b ='%:='\\9;\\a;;\\a;  [c ]  \\a;a  =\\1f; \\a;  b=\\1f;\\e9;\\a; \\a;\\a;[new]\\a;a = \\22;#\\22;\\a;\"");
+  Edit(39, "[  c ] \n\t; note\n  c = \n \n", 2, "A", "b", "%(a)s # x\u{1f41f}",
+       "there is no such section or key");
+  Edit(1, "[ c  ]\n\n\tb= %(a)s\u{c}b c\u{85}\"\u{d}\na=  \\'\t\"\t\u{c} \nc\t=\t\"\"\u{a0}\"  \n;\u{e9}\u{d}\n\u{d}\n", 1, "c", "c", "yes",
+       "\"[ c  ]\\a;\\a;\\9;b= %(a)s\\c;b c\\85;\\22;\\d;\\a;a=  \\5c;'\\9;\\22;\\9;\\c; \\a;c\\9;=\\9;yes  \\a;;\\e9;\\d;\\a;\\d;\\a;\"");
+  Edit(32, "b=%'\"a\u{85}\u{7f}\u{d}\n\u{d}\n;\u{e9}\u{d}\n", 1, "A", "a]", "'\u{1f41f} # x' \"",
+       "\"b=%'\\22;a\\85;\\7f;\\d;\\a;\\d;\\a;;\\e9;\\d;\\a;\\d;\\a;[A]\\d;\\a;a]='\\1f41f; # x' \\22;\\d;\\a;\"");
+  Edit(104, "\n\n[ b]  \n# a = 1\n \u{a0}a\n", 1, "a=b", "b", "\\[a]\u{1f}a ",
+       "\"\\a;\\a;[ b]  \\a;# a = 1\\a; \\a0;a\\a;\\a;[a=b]\\a;b = \\22;\\5c;[a]\\1f;a \\22;\\a;\"");
+  Edit(0, "; [a]\n; [a]\n[c  ]  \n", 2, "c", "\u{e9}", "#\u{2028}\\",
+       "there is no such section or key");
+  Edit(58, "  b= \u{d}\na  =\t\t\u{d}\n[A] \u{d}\n\u{d}\n[ a b ] \u{d}\nA=%(a)s\\  \u{d}\n[ A]", 1, "\u{a0}a", "\u{feff}a", "\" ; '",
+       "an INI file cannot hold this name or value");
+  Edit(94, "[A]   #\n  a=8080\u{d}\n\u{d}\n  [c]\na\na\t=   # x\u{1f41f} ;\u{e9}\t\nb  : '  \n", 2, "A", "A", "\" ; '",
+       "there is no such section or key");
+  Edit(95, "c :\t\u{1f41f} \n[  a]\nA\n  c =\"\\\u{1f}\" ; note\n\t[  b]\t #\n", 1, "", "c", "\t",
+       "an INI file cannot hold this name or value");
+  Edit(92, "\t\n\n[ A ]\n ; note", 1, "A", "'a'", ";",
+       "an INI file cannot hold this name or value");
+  Edit(4, " c=x ", 2, "", "a", "' ",
+       "there is no such section or key");
+  Edit(64, "c =1\na=  '\u{c}'\n\t\n", 1, "", "\u{1f41f}", "\":'",
+       "\"c =1\\a;a=  '\\c;'\\a;\\1f41f; = \\22;:'\\a;\\9;\\a;\"");
+  Edit(0, "  c\t=\t%(a)s\u{7f}  \n[  c]\nb  = '\u{feff}b c\t\n[ A ]\nDEFAULT=\"\"\" ; note  \n  [\tb] \n", 2, "c", "b", "\"%'%\" ; note",
+       "\"  c\\9;=\\9;%(a)s\\7f;  \\a;[  c]\\a;[ A ]\\a;DEFAULT=\\22;\\22;\\22; ; note  \\a;  [\\9;b] \\a;\"");
+  Edit(0, "\u{feff}\tc=#==\u{d}\n\ta\t=  1\u{d}\n+\"a\"\t=  \u{feff}\\=\t\n  \u{d}\n  # a = 1\n", 1, "", "\"a\"", " \t[a]\u{2028}",
+       "an INI file cannot hold this name or value");
+  Edit(76, "# a = 1\u{d}\n\tx#y= 1\u{d}\n[b\t]\t\u{d}\n A=\t8080\u{d}\n  a :\t\u{c}'[a]\u{a0} \\\u{d}\n\u{a0}a:''\u{d}\n\tA ='\u{e9}\u{85}\t\t\u{d}\n", 2, "b", "\u{a0}a", "\"\u{2028}",
+       "\"# a = 1\\d;\\a;\\9;x#y= 1\\d;\\a;[b\\9;]\\9;\\d;\\a; A=\\9;8080\\d;\\a;  a :\\9;\\c;'[a]\\a0; \\5c;\\d;\\a;\\9;A ='\\e9;\\85;\\9;\\9;\\d;\\a;\"");
+  Edit(8, "\ta  =yes\n# [a]\n  A : yes\n\tb=   \u{7f}% \n; note", 2, "", "b", "%(a)s=%",
+       "\"\\9;a  =yes\\a;# [a]\\a;  A : yes\\a;; note\"");
+  Edit(85, "\t\n  a:b=  \t\n; note\n  \n", 1, "", "a:b", "\\ ",
+       "an INI file cannot hold this name or value");
+  Edit(50, "# note\na]=\t'##\\n\"'\t\n [b]\t\n[\ta\u{b} ]\na =\t\\:#\\n'\n\tb  = \"'\u{c}\"\n\nc=  \u{a0}\n", 1, "b", "b", " ;\u{85}%(a)s",
+       "\"# note\\a;a]=\\9;'##\\5c;n\\22;'\\9;\\a; [b]\\9;\\a;b = \\22; ;\\85;%(a)s\\22;\\a;[\\9;a\\b; ]\\a;a =\\9;\\5c;:#\\5c;n'\\a;\\9;b  = \\22;'\\c;\\22;\\a;\\a;c=  \\a0;\\a;\"");
+  Edit(0, "\t# note\u{d}\n", 1, "", "\u{1f41f}", "%\u{c}",
+       "\"\\1f41f; = %\\c;\\d;\\a;\\9;# note\\d;\\a;\"");
+  Edit(0, "c= ;\t\nA=  8080\n\ta  =a\\\u{1f} \n  \n[\tA]\t", 1, "", "A", "x",
+       "\"c= ;\\9;\\a;A=  x\\a;\\9;a  =a\\5c;\\1f; \\a;  \\a;[\\9;A]\\9;\"");
+  Edit(0, "\u{feff}  A\t=  \u{2028};  \n ;\n  ; [a]\n  b='\t\n# note\n[  a:b]  \n \"a\"  =", 1, "", "A", "x ",
+       "an INI file cannot hold this name or value");
+  Edit(49, "[k\u{e9}]   ; note\u{d}\n\ta:b  =\u{1f41f}\"'\u{85}\u{1f41f}[a]\u{d}\n\t\u{1f41f} =\t[a] ;\"\t\u{d}\nc= \"\u{d}\n  x;y=\t'\u{1f41f}\u{2028}\u{feff}\u{d}\n  [b] #\u{d}\n\tb\t=  ;\"  \u{d}\n# note\u{d}\n\t\u{d}\n c = \u{feff}\u{1f41f}\u{85} ;:\u{d}\n", 1, "A", "b", "'%(a)sa' ; note",
+       "\"[k\\e9;]   ; note\\d;\\a;\\9;a:b  =\\1f41f;\\22;'\\85;\\1f41f;[a]\\d;\\a;\\9;\\1f41f; =\\9;[a] ;\\22;\\9;\\d;\\a;c= \\22;\\d;\\a;  x;y=\\9;'\\1f41f;\\2028;\\feff;\\d;\\a;  [b] #\\d;\\a;\\9;b\\9;=  ;\\22;  \\d;\\a;# note\\d;\\a;\\9;\\d;\\a; c = \\feff;\\1f41f;\\85; ;:\\d;\\a;\\d;\\a;[A]\\d;\\a;b = \\22;'%(a)sa' ; note\\22;\\d;\\a;\"");
+  Edit(0, " a b =  : # x'';\n\t\n \nb=\t; # x\u{a0}a=\t\n", 1, "", "a ;b", "a\u{d}b",
+       "an INI file cannot hold this name or value");
+  Edit(0, "  c=\t'\u{85}'  \u{d}\n[a]  \u{d}\n\t[A  ] \u{d}\n", 1, "", "c", "'\t\"%'",
+       "\"  c=\\9;'\\9;\\22;%'  \\d;\\a;[a]  \\d;\\a;\\9;[A  ] \\d;\\a;\"");
+  Edit(0, "[b  ] \n\t\nc=  '':\\n% \n a=\" a\u{85}\";x", 2, "b", "a", "\":\u{1f}\"",
+       "\"[b  ] \\a;\\9;\\a;c=  '':\\5c;n% \\a;\"");
+  Edit(74, "A\u{d}\n  a  =\t\u{d}\n  c=x\u{d}\nk\u{e9}\t=  a\u{c}\u{1f41f}\u{a0}  # x \u{d}\n#\u{d}\n", 2, "", "b", " # x\u{e9}= \u{7f}",
+       "there is no such section or key");
+  Edit(0, "\u{feff}\u{d}\n #\u{e9}\u{d}\nA =  8080\n \"a\"\t=x \u{d}\n", 1, "", "k\u{e9}", "",
+       "\"\\feff;\\d;\\a; #\\e9;\\d;\\a;A =  8080\\a; \\22;a\\22;\\9;=x \\d;\\a;k\\e9; = \\d;\\a;\"");
+  Edit(55, "c =\u{85}\t\n  a=\t\t\u{a0}:\"  \n c  =  \na= a", 1, "", "c", "\u{7f}\u{7f}",
+       "\"c =\\85;\\9;\\a;  a=\\9;\\9;\\a0;:\\22;  \\a; c  = \\7f;\\7f;  \\a;a= a\"");
+  Edit(32, "  A=x $\n\n", 1, "c", "\"a\"", "\"[a]\u{feff} ;\"",
+       "\"  A=x $\\a;\\a;[c]\\a;\\22;a\\22;='\\22;[a]\\feff; ;\\22;'\\a;\"");
+  Edit(0, "  A\t=\t\u{d}\n\t\u{d}\n\t#\u{d}\n", 2, "", "A", "[a]%;",
+       "\"\\9;\\d;\\a;\\9;#\\d;\\a;\"");
+  Edit(83, "b  =\tb c\u{c}'\u{7f}a\n:", 1, "", ":", "x",
+       "\"b  =\\9;b c\\c;'\\7f;a\\a;: = x\"");
+  Edit(2, "\tc  = ;'=# \n[A]\n [b\t]\t\n  a=[a]\n  c =x  \n\tA  =\t\u{1f41f}'\u{e9}\u{a0}\u{c}# \n", 2, "", "\u{a0}a", "\"\u{1f}:a%\" \"",
+       "there is no such section or key");
+  Edit(0, "\u{feff} ;\u{e9}", 1, "a", "b", "",
+       "\"\\feff; ;\\e9;\\a;\\a;[a]\\a;b = \"");
+  Edit(0, "A=\tb c;'\\\u{d}\n[  a:b ]\u{d}\n", 1, "a", "", "'\u{2028}\u{7f}';x",
+       "an INI file cannot hold this name or value");
+  Edit(35, "\t; a = 1\n  # [a]\n ", 1, "a", "\u{e9}", "' ;=",
+       "\"\\9;; a = 1\\a;  # [a]\\a; \\a;[a]\\a;\\e9; = ' ;=\"");
+  Edit(111, "  A=\u{a0}[a]\u{1f}\u{1f}\u{d}\n\u{d}\n [  A]\u{d}\nc\t=\t\"=\"\t\u{d}\nA  =8080\u{d}\n\tDEFAULT  : #' x # x'%(a)s\t\u{d}\n  a ;b:b c\u{1f41f}''% \u{d}\n", 2, "A", "a ;b", "yes",
+       "\"  A=\\a0;[a]\\1f;\\1f;\\d;\\a;\\d;\\a; [  A]\\d;\\a;c\\9;=\\9;\\22;=\\22;\\9;\\d;\\a;A  =8080\\d;\\a;\\9;DEFAULT  : #' x # x'%(a)s\\9;\\d;\\a;\"");
+  Edit(119, "A\u{d}\nb: '%\"\u{e9}' \"\t\u{d}\n[a ]  \u{d}\nA =  '#';x\u{d}\na\u{b} = \u{d}\n\t\u{d}\nc  =\u{1f}\u{c}\u{d}\n\u{e9}=  =\t\u{d}\n", 1, "a", "\u{e9}", "8080",
+       "\"A\\d;\\a;b: '%\\22;\\e9;' \\22;\\9;\\d;\\a;[a ]  \\d;\\a;A =  '#';x\\d;\\a;a\\b; = \\d;\\a;\\9;\\d;\\a;c  =\\1f;\\c;\\d;\\a;\\e9;=  8080\\9;\\d;\\a;\"");
+  Edit(0, "\u{feff}  a=\u{2028}%(a)s\u{7f}=\u{c}\u{e9} \u{d}\n  c\t=  %(a)s%\\\u{7f}'\"\u{d}\n :\t= \"\";x\u{d}\n\n  A  =\n", 1, "", "b", "1",
+       "\"\\feff;  a=\\2028;%(a)s\\7f;=\\c;\\e9; \\d;\\a;  c\\9;=  %(a)s%\\5c;\\7f;'\\22;\\d;\\a; :\\9;= \\22;\\22;;x\\d;\\a;\\a;  A  =\\a;b=1\\d;\\a;\"");
+  Edit(61, " x#y\t=\"\u{c}\" ; note \n\n  b  =%(a)sb c ;  ", 1, "", "A", "a\u{d}b",
+       "an INI file cannot hold this name or value");
+  Edit(0, " A =\u{1f}\u{2028}#\n  ; note\na= \u{1f}\u{1f41f}\"#%", 1, "", "A", "b c;\u{7f}:",
+       "\" A =b c;\\7f;:\\a;  ; note\\a;a= \\1f;\\1f41f;\\22;#%\"");
+  Edit(0, "  b  =\n[ A ]\t\u{d}\n #\u{d}\n[%(a)s]\t\u{d}\n; note\n", 1, "", "b", "a ; b",
+       "\"  b  = a ; b\\a;[ A ]\\9;\\d;\\a; #\\d;\\a;[%(a)s]\\9;\\d;\\a;; note\\a;\"");
+  Edit(54, "  [ b] ; note\n ;\u{e9}\n b=\"\"\n'a'=1\u{d}\n\t[A\t]  ; note\n  \u{d}\n A=8080\n\nA=\t\\a%\u{7f}\u{2028}\u{d}\n\u{d}\n ;\n", 1, "A", "a\u{b}", "1",
+       "\"  [ b] ; note\\a; ;\\e9;\\a; b=\\22;\\22;\\a;'a'=1\\d;\\a;\\9;[A\\9;]  ; note\\a;  \\d;\\a; A=8080\\a;\\a;A=\\9;\\5c;a%\\7f;\\2028;\\d;\\a;a\\b;=1\\a;\\d;\\a; ;\\a;\"");
+  Edit(8, "  [\t\u{1f41f}] \n A\t=\t:\u{a0}\u{c} # x \n", 1, "\u{1f41f}", "A", "\u{c}\u{a0}\\\\n'",
+       "\"  [\\9;\\1f41f;] \\a; A\\9;=\\9;\\c;\\a0;\\5c;\\5c;n' \\a;\"");
+  Edit(37, "  b=\n [a] \n[  b\t] \na:b  : \"\u{1f}=\u{1f41f}\"\"\n", 1, "", "b", "1",
+       "\"  b=1\\a; [a] \\a;[  b\\9;] \\a;a:b  : \\22;\\1f;=\\1f41f;\\22;\\22;\\a;\"");
+  Edit(77, " b =yes\n", 1, "", "b", "1",
+       "\" b =1\\a;\"");
+  Edit(0, "a=\u{2028}\u{1f41f}  \n[ b] \n  # a = 1\n", 1, "b", "new", "x",
+       "\"a=\\2028;\\1f41f;  \\a;[ b] \\a;new=x\\a;  # a = 1\\a;\"");
+  Edit(57, "  %(a)s  =\t\n  [c] ; note", 1, "", "c", "x ",
+       "\"  %(a)s  =\\9;\\a;c = \\22;x \\22;\\a;  [c] ; note\"");
+  Edit(121, "a=yes\t\n'a'=\n[ A]\n [\tb\t]\na  =\"\u{feff}\\n\u{feff}\"  \n", 1, "", "b", "\u{e9}'\u{a0}\u{a0} ;",
+       "\"a=yes\\9;\\a;'a'=\\a;b=\\22;\\e9;'\\a0;\\a0; ;\\22;\\a;[ A]\\a; [\\9;b\\9;]\\a;a  =\\22;\\feff;\\5c;n\\feff;\\22;  \\a;\"");
+  Edit(64, " [  c]  \n\tk\u{e9} \n\ta:b  =yes \n#\n\ta=  \t", 1, "c", "k\u{e9}", "\"%(a)s\"a[a]\" ; note",
+       "\" [  c]  \\a;\\9;k\\e9; = \\22;%(a)s\\22;a[a]\\22; ; note \\a;\\9;a:b  =yes \\a;#\\a;\\9;a=  \\9;\"");
+  Edit(0, " A= # x' # x\u{d}\n  b  =\t'\u{2028}\u{2028} ;b c'  \u{d}\n;\u{e9}\u{d}\nc\t=x\n  \u{d}\nb:= # x\t\n", 1, "", "b:", "",
+       "\" A= # x' # x\\d;\\a;  b  =\\9;'\\2028;\\2028; ;b c'  \\d;\\a;;\\e9;\\d;\\a;c\\9;=x\\a;  \\d;\\a;b:= \\9;\\a;\"")
+END Cases12;
+
+PROCEDURE Cases13(Case: Check; Edit: Change);
+BEGIN
+  Edit(1, " a\t= \n  \n\t; note\n[ a]  \n", 1, "", "a", "x ",
+       "an INI file cannot hold this name or value");
+  Edit(0, " a  =[a]'\"' \u{d}\n", 1, "", "a", "",
+       "\" a  = \\d;\\a;\"");
+  Edit(71, " %(a)s=\t1\n\nA=  '\u{e9}'", 1, "", "A", " ;\\",
+       "an INI file cannot hold this name or value");
+  Edit(8, "c=  1\t\nb: a\u{85}%(a)s\t\u{feff}:", 1, "", "c", "'b c'",
+       "\"c=  'b c'\\9;\\a;b: a\\85;%(a)s\\9;\\feff;:\"");
+  Edit(0, "  #\u{e9}\u{d}\n", 1, "A", "a", "''",
+       "\"  #\\e9;\\d;\\a;\\d;\\a;[A]\\d;\\a;a = ''\\d;\\a;\"");
+  Edit(4, "a  = x\u{d}\n\t[  A\t]  \u{d}\na  =\"%\";x \u{d}\n  'a'='\u{c}#'\u{d}\n", 1, "A", "'a'", "\u{feff}%(a)sb c:b c\u{a0}",
+       "\"a  = x\\d;\\a;\\9;[  A\\9;]  \\d;\\a;a  =\\22;%\\22;;x \\d;\\a;  'a'=\\feff;%(a)sb c:b c\\a0;\\d;\\a;\"");
+  Edit(51, "\tA = ''\u{1f}\\n=\n#\u{e9}\n[\ta] ; note\n", 1, "a", "a\u{d}", "8080",
+       "an INI file cannot hold this name or value");
+  Edit(91, "\t\n  c \u{d}\n\u{d}\n[ a]  \n ; a = 1\n[  x;y]  \n A=\"\u{1f41f}\u{a0}%#\" \"\t\u{d}\n ", 1, "x;y", "b", "a'\u{e9}\tb c",
+       "\"\\9;\\a;  c \\d;\\a;\\d;\\a;[ a]  \\a; ; a = 1\\a;[  x;y]  \\a; A=\\22;\\1f41f;\\a0;%#\\22; \\22;\\9;\\d;\\a;b = a'\\e9;\\9;b c\\a; \"");
+  Edit(51, "\tx#y =80\t\u{d}\n", 1, "", "x#y", "'' \"",
+       "\"\\9;x#y ='' \\22;\\9;\\d;\\a;\"");
+  Edit(8, "  A:;\u{1f41f} # x# \nk\u{e9}=\"%;\u{e9}\u{1f41f}\"\n #\n# note\n\t\na]=%(a)s: # x \n\t", 1, "", "a]", "\u{85} ;",
+       "\"  A:;\\1f41f; # x# \\a;k\\e9;=\\22;%;\\e9;\\1f41f;\\22;\\a; #\\a;# note\\a;\\9;\\a;a]=\\85; ; \\a;\\9;\"");
+  Edit(0, "b= \\\u{e9}p\n", 2, "a", "b", " \"' ",
+       "there is no such section or key");
+  Edit(85, " A:1\t\n#\u{e9}", 1, "", "a", "\u{1f41f}\t\t#=",
+       "an INI file cannot hold this name or value");
+  Edit(80, "a\t='\u{1f}\\n=\u{85}'\u{d}\nA  =%(a)s'%\u{d}\n a b=  a\u{c} \u{d}\n  # a = 1\u{d}\n[A] #\u{d}\n  [c]\t\u{d}\n\t#\u{e9}\u{d}\na\t=\u{1f}\u{1f};\u{85}\t\t\u{d}\n  A=\t'\u{a0}\u{e9} \u{d}\n\t[a]\t\u{d}\n", 1, "c", "a", "#\t'\u{e9}=\"",
+       "\"a\\9;='\\1f;\\5c;n=\\85;'\\d;\\a;A  =%(a)s'%\\d;\\a; a b=  a\\c; \\d;\\a;  # a = 1\\d;\\a;[A] #\\d;\\a;  [c]\\9;\\d;\\a;\\9;#\\e9;\\d;\\a;a\\9;=#\\9;'\\e9;=\\22;\\9;\\9;\\d;\\a;  A=\\9;'\\a0;\\e9; \\d;\\a;\\9;[a]\\9;\\d;\\a;\"");
+  Edit(125, " \u{d}\nA  : \u{1f}\t\u{d}\n\u{d}\n", 1, "", "a\nb", "'\t=\u{1f}\u{e9}' \"",
+       "an INI file cannot hold this name or value");
+  Edit(118, "  [c ]\n; [aa]\nA\n", 1, "c", "A", "\u{c}\u{7f};\u{2028} # x#",
+       "\"  [c ]\\a;; [aa]\\a;A = \\22;\\c;\\7f;;\\2028; # x#\\22;\\a;\"");
+  Edit(0, "a  ='\t'\u{a0}'\na\u{b}\t=8080\t:", 1, "", "a", "'\\=",
+       "\"a  ='\\5c;=\\a;a\\b;\\9;=8080\\9;:\"");
+  Edit(0, "\u{c9}\t=  \u{85}'\u{a0}\u{2028}%\t\u{d}\n%(a)s  = \u{a0}=\t\u{a0}=\t\u{1f41f}\u{2028}  \u{d}\nA=8080\u{d}\n ; note\u{d}\nc=    \u{d}\n[b]\t\u{d}\n .= 1\u{d}\n [a]\u{d}\nk\u{e9} =8080\t\u{d}\n", 2, "", "a\u{b}", "'' \"",
+       "there is no such section or key");
+  Edit(4, "\u{feff} b  =\t'\u{1f41f}\t'\t\u{d}\n # note\u{d}\n\u{d}\n;\u{e9}\u{d}\na=\"\u{2028} \"\u{d}\nA=  \u{d}\n", 1, "", "\u{e9}", " x",
+       "an INI file cannot hold this name or value");
+  Edit(32, "\n\tb=  \u{2028}\u{feff}b c ;\u{a0}%(a)s  \n#\u{e9}\nDEFAULT=\n  \n [  b  ]\t\n\t#\nc  =\"\u{a0}", 2, "", "DEFAULT", "\"\u{2028}a\\",
+       "\"\\a;\\9;b=  \\2028;\\feff;b c ;\\a0;%(a)s  \\a;#\\e9;\\a;  \\a; [  b  ]\\9;\\a;\\9;#\\a;c  =\\22;\\a0;\"");
+  Edit(40, "A=\t\\\u{2028}\u{e9}\u{7f}[a] \n \na\t=\t\u{c}%(a)s\\;\u{85}  \n\t` :yes\t\n[b\t] ", 1, "b", "b", "\t ;\u{7f}#\"\u{e9}",
+       "\"A=\\9;\\5c;\\2028;\\e9;\\7f;[a] \\a; \\a;a\\9;=\\9;\\c;%(a)s\\5c;;\\85;  \\a;\\9;` :yes\\9;\\a;[b\\9;] \\a;b = '\\9; ;\\7f;#\\22;\\e9;'\"");
+  Edit(0, "[ a\t]  \n \u{1f41f} ='%\u{f9}'\n[\tb]  \nA\t= \u{2028}\u{1f41f}b c%'\t", 1, "a", "c", "\u{2028}:\u{a0}\\n ;",
+       "\"[ a\\9;]  \\a; \\1f41f; ='%\\f9;'\\a;c = \\2028;:\\a0;\\5c;n ;\\a;[\\9;b]  \\a;A\\9;= \\2028;\\1f41f;b c%'\\9;\"");
+  Edit(83, "  A =\t\"\" \"\u{d}\na\u{b} =yes\t\n\tc\t=\u{e9} \n\u{a0}a  : \n b  :\t\"%(a)s # x  \u{d}\nb  =\u{2028}\"b c'\u{d}\na:  ''\t\n", 1, "", "A", "",
+       "\"  A =\\9;\\d;\\a;a\\b; =yes\\9;\\a;\\9;c\\9;=\\e9; \\a;\\a0;a  : \\a; b  :\\9;\\22;%(a)s # x  \\d;\\a;b  =\\2028;\\22;b c'\\d;\\a;a:  ''\\9;\\a;\"");
+  Edit(64, "\u{feff}\u{a0}a  \n\u{c9}  = \u{7f}\\n\u{1f41f}[a]\u{d}\na]\u{d}\n\t[ b]\n", 1, "b", "b", "\"\"\u{1f41f}:a\" ; note",
+       "\"\\feff;\\a0;a  \\a;\\c9;  = \\7f;\\5c;n\\1f41f;[a]\\d;\\a;a]\\d;\\a;\\9;[ b]\\a;b = \\22;\\22;\\1f41f;:a\\22; ; note\\a;\"");
+  Edit(2, "  [ A]  \n;", 2, "A", "a", "\u{a0}b c\u{85}'",
+       "there is no such section or key");
+  Edit(2, "\ta\t=  \"#\"\t", 1, "A", "\u{a0}a", "x",
+       "\"\\9;a\\9;=  \\22;#\\22;\\9;\\a;\\a;[A]\\a;\\a0;a = x\"");
+  Edit(0, "a=8080\n\tb=:# # x ;\"\t\n\nA=yes", 1, "", "a", ";:=\u{a0}",
+       "\"a=;:=\\a0;\\a;\\9;b=:# # x ;\\22;\\9;\\a;\\a;A=yes\"");
+  Edit(0, "b  =%\u{7f}\n[\tA ]  \n  \n a=  \u{e9}\n\tb==\"\" \u{1f}  \n\t#", 1, "A", "c", "",
+       "\"b  =%\\7f;\\a;[\\9;A ]  \\a;  \\a; a=  \\e9;\\a;\\9;b==\\22;\\22; \\1f;  \\a;c = \\a;\\9;#\"");
+  Edit(0, " \n[ a ;b\t]\n  \n\t\na] = \"\u{7f}'%\n\t\"a\":'=%(a)s\"#\u{feff}\n a=[a]\u{e9}\n", 1, "", "c", "\t",
+       "an INI file cannot hold this name or value");
+  Edit(0, "\n  [  c]\n  [\tx;y]\n\t", 1, "x;y", "\u{feff}a", "a\u{d}b",
+       "an INI file cannot hold this name or value");
+  Edit(52, " ; [a]\n\u{d}\n \u{d}\na  =\u{7f} \u{d}\n", 1, "", "a", "1",
+       "\" ; [a]\\a;\\d;\\a; \\d;\\a;a  =1 \\d;\\a;\"");
+  Edit(16, "  b=\t\u{1f}  # x\u{e}\u{85}\n", 2, "", "c", "yes",
+       "there is no such section or key");
+  Edit(37, "x;y=8080  \n [a  ]\n", 1, "", "x;y", "'",
+       "\"x;y='  \\a; [a  ]\\a;\"");
+  Edit(0, "b=\t[a]\u{c}\t\u{d}\n  \u{d}\n ; [a]\u{d}\n# [a]\u{d}\n  ", 2, "b", "[a", "\"#=\u{1f41f}%(a)s\" \"",
+       "there is no such section or key");
+  Edit(20, " [a  ]   #\u{d}\n\tA=\t= a\u{7f}  \u{d}\n  [\u{e9} ]\u{d}\n \"a\"  =  '' ; note\u{d}\n  [c ]\t\u{d}\n\u{d}\n  b=\t\" ;\u{1f41f}:\" ; note\u{d}\n", 1, "c", "b", "\" \" \"",
+       "\" [a  ]   #\\d;\\a;\\9;A=\\9;= a\\7f;  \\d;\\a;  [\\e9; ]\\d;\\a; \\22;a\\22;  =  '' ; note\\d;\\a;  [c ]\\9;\\d;\\a;\\d;\\a;  b=\\9;\\22; \\22; \\22; ;\\1f41f;:\\22; ; note\\d;\\a;\"");
+  Edit(0, "  ; a = 1\n\t#\n\tA  =  \u{7f}# \na\t= :", 1, "", "A", "\"\"",
+       "\"  ; a = 1\\a;\\9;#\\a;\\9;A  =  \\22;\\22; \\a;a\\9;= :\"");
+  Edit(87, "  b =\t\t\n  b\t:\u{a0} \n; a = 1\n  [c ] \n\u{e9}  =\n  c =\t\"\u{feff}%(a)s:\t\n  [a:b  ]  ", 1, " a", ":", "\\\\b c[a]\u{2028}",
+       "an INI file cannot hold this name or value");
+  Edit(8, " [\tA ]\t\n; a = 1\u{d}\n  ; [a]\n\n  ;\u{d}\nc\t= \u{1f41f}\u{85}\u{2028}\\n%[a]\u{d}\n  [ a:b  ] \nA\t= \u{1f}  \n  # [a]\u{d}\nc  =#;'  ", 1, "a:b", "c", "yes",
+       "\" [\\9;A ]\\9;\\a;; a = 1\\d;\\a;  ; [a]\\a;\\a;  ;\\d;\\a;c\\9;= \\1f41f;\\85;\\2028;\\5c;n%[a]\\d;\\a;  [ a:b  ] \\a;A\\9;= \\1f;  \\a;  # [a]\\d;\\a;c  =yes  \"");
+  Edit(85, "  \n\tb=  '\u{c}\t\nA\t", 1, "", "A", "a\u{d}b",
+       "an INI file cannot hold this name or value");
+  Edit(0, "A\t=\t8080\n# [a]\n\t[a ;b] \n \n  ; a = 1\n\n[c  ]\n[ a\t]  \n;\u{e9}\n", 1, "a ;b", "a", "x",
+       "\"A\\9;=\\9;8080\\a;# [a]\\a;\\9;[a ;b] \\a;a = x\\a; \\a;  ; a = 1\\a;\\a;[c  ]\\a;[ a\\9;]  \\a;;\\e9;\\a;\"");
+  Edit(44, "  #\n\t\nb = \n\u{a0}a:8080\na =\u{7f} \n\tc\t= ''a' \n\n DEFAULT : yes \n", 1, "", "\u{a0}a", "a\u{d}b",
+       "an INI file cannot hold this name or value");
+  Edit(0, "c\t=\t[a]\u{85}\u{e9}\u{feff}%'\n; [a]\n\n; [a]\n[c]\n [\t\u{e9} ] ", 1, "c", "A", "\"\"[a]\u{a0}\" \"",
+       "\"c\\9;=\\9;[a]\\85;\\e9;\\feff;%'\\a;; [a]\\a;\\a;; [a]\\a;[c]\\a;A = \\22;\\22;[a]\\a0;\\22; \\22;\\a; [\\9;\\e9; ] \"");
+  Edit(95, "\u{feff}b=\t  ", 2, "", "b", "\u{a0};\u{c}b c\"'",
+       "\"\\feff;\"");
+  Edit(32, "  [c\t]\u{d}\n", 1, "c", "\u{a0}a", "\u{1f}#",
+       "\"  [c\\9;]\\d;\\a;\\a0;a = \\1f;#\\d;\\a;\"");
+  Edit(38, "\u{feff};\n\t\n b=\"\u{e9}:\u{1f}  \n  \n", 1, "", "a ;b", "\"\\%(a)s\u{85}",
+       "\"\\feff;;\\a;\\9;\\a; b=\\22;\\e9;:\\1f;  \\a;a ;b=\\22;\\5c;%(a)s\\85;\\a;  \\a;\"");
+  Edit(34, "  \n;\u{e9}\n\t\n b=%\u{e9}b c\u{7f}\t\n [a]\n [  a  ] ", 1, "", "b", "'\\\u{1f}\u{85}b c[a]",
+       "\"  \\a;;\\e9;\\a;\\9;\\a; b='\\5c;\\1f;\\85;b c[a]\\9;\\a; [a]\\a; [  a  ] \"");
+  Edit(117, "  # a = 1", 1, "", "b", "\t\u{feff}",
+       "\"b = \\22;\\9;\\feff;\\22;\\a;  # a = 1\"");
+  Edit(0, "\u{feff}\t\u{e9} =\\\u{7f}\u{c}\"#\u{d}\n\u{d}\n \u{d}\nA =a\"\u{c}'\u{a0}\u{d}\n[a]\u{d}\n# a = 1\u{d}\n[b] \u{d}\n \u{d}\n", 1, "b", "x;y", "",
+       "\"\\feff;\\9;\\e9; =\\5c;\\7f;\\c;\\22;#\\d;\\a;\\d;\\a; \\d;\\a;A =a\\22;\\c;'\\a0;\\d;\\a;[a]\\d;\\a;# a = 1\\d;\\a;[b] \\d;\\a;x;y = \\d;\\a; \\d;\\a;\"");
+  Edit(0, " a\u{b}=\t\"a\\;a'  \u{d}\n\t#\u{e9}\u{d}\n  [a  ]\n", 1, "a", "\u{e9}", "\u{c}\u{1f41f} # x\u{c}",
+       "\" a\\b;=\\9;\\22;a\\5c;;a'  \\d;\\a;\\9;#\\e9;\\d;\\a;  [a  ]\\a;\\e9; = \\c;\\1f41f; # x\\c;\\d;\\a;\"");
+  Edit(0, "\u{feff}a b=x\u{d}\n\u{1f41f}  =   ' ;\u{2028}\"\nc  = yes\t\n\t[ b]\n\nA\t=  \n  #\u{d}\n", 2, "", "\u{1f41f}", "a\nb",
+       "\"\\feff;a b=x\\d;\\a;c  = yes\\9;\\a;\\9;[ b]\\a;\\a;A\\9;=  \\a;  #\\d;\\a;\"");
+  Edit(64, "  c =\t  \u{d}\n ;\n\t\u{1f41f} =\u{7f}':\u{d}\nA\t=\t\\  \na :b c\u{7f}'\n\t; note\u{d}\n\t\u{d}\n\tb=1  \n", 1, "\"a\"", "c", "yes",
+       "\"  c =\\9;  \\d;\\a; ;\\a;\\9;\\1f41f; =\\7f;':\\d;\\a;A\\9;=\\9;\\5c;  \\a;a :b c\\7f;'\\a;\\9;; note\\d;\\a;\\9;\\d;\\a;\\9;b=1  \\a;\\d;\\a;[\\22;a\\22;]\\d;\\a;c = yes\\d;\\a;\"")
+END Cases13;
+
+PROCEDURE Cases14(Case: Check; Edit: Change);
+BEGIN
+  Edit(48, "\t[b:  ] \u{d}\n\t[  A]", 1, "A", "c", " x",
+       "\"\\9;[b:  ] \\d;\\a;\\9;[  A]\\d;\\a;c = \\22; x\\22;\"");
+  Edit(64, "; [a]\n b:\t%(a)s  \na ;b=\t1  \n\tA  :  %\"\\[a]\n[a] \n a=\t8080  \n c=\"\u{1f41f}\u{85}\u{e9}\\\"\n", 1, "", "b:\t%(a)s", "[a]b c#:\u{1f}",
+       "\"; [a]\\a; b:\\9;%(a)s = [a]b c#:\\1f;  \\a;a ;b=\\9;1  \\a;\\9;A  :  %\\22;\\5c;[a]\\a;[a] \\a; a=\\9;8080  \\a; c=\\22;\\1f41f;\\85;\\e9;\\5c;\\22;\\a;\"");
+  Edit(32, " \n\n  \u{e9} = \u{7f}%(a)s'\u{e9}\\n\t\u{d}\n", 2, "", "\u{e9}", "\";\"",
+       "\" \\a;\\a;\"");
+  Edit(73, " a\u{b}='\u{c}\u{2028}' \"\na  = 1", 2, " ", "x#y", " ;\u{feff}b c # x",
+       "there is no such section or key");
+  Edit(4, "; note\n c  = \u{2028}\u{2028}\\\u{d}\n  c=#\u{e9}\u{feff}\u{d}\nA  ='b c\\\u{feff}% ", 1, "", "A", "\u{a0} ;\u{7f}\\n",
+       "\"; note\\a; c  = \\2028;\\2028;\\5c;\\d;\\a;  c=#\\e9;\\feff;\\d;\\a;A  =\\a0; ;\\7f;\\5c;n \"");
+  Edit(82, ";\u{e9}\u{d}\n", 1, "b", "a\nb", "x",
+       "an INI file cannot hold this name or value");
+  Edit(37, "\u{feff} # note\u{d}\nA  =\t'\\;';x\t\u{d}\n  x;y=\t1\u{d}\n \u{d}\n  A= '\"a='", 1, "", "a:b", "8080",
+       "\"\\feff; # note\\d;\\a;A  =\\9;'\\5c;;';x\\9;\\d;\\a;  x;y=\\9;1\\d;\\a; \\d;\\a;  A= '\\22;a='\\d;\\a;a:b = 8080\"");
+  Edit(10, "%(a)s=\"\"\u{d}\na=yes \nA=\t\"\"= \u{d}\n  c=\" # x\"\n\u{a0}a=\t\":\u{85}\";x  \n #\n", 2, "A", "A", "",
+       "there is no such section or key");
+  Edit(0, "c=\u{feff}  \n", 1, "", "a\u{b}", "ab c\u{a0}\\n%",
+       "\"c=\\feff;  \\a;a\\b;=ab c\\a0;\\5c;n%\\a;\"");
+  Edit(16, "\u{feff} a=\t\u{e9}\u{d}\nDEFAULT=   \u{d}\n[  b\t] #\u{d}\na\t=\t%(a)s\u{c}\u{d}\n", 1, "b", "b", "  # x:;\u{7f}\u{e9}",
+       "an INI file cannot hold this name or value");
+  Edit(0, "\t\"a\"  =\t%b c\\n:\u{7f}\t\u{d}\na= \u{feff}=\"=a\u{1f} \u{d}\n#\u{e9}\u{d}\n", 1, "", "a", " x",
+       "an INI file cannot hold this name or value");
+  Edit(0, "; [a]\u{d}\n", 2, "c", "A", " :b c\u{1f}\"\t",
+       "there is no such section or key");
+  Edit(53, "\u{feff}", 1, "a", "'a'", " \"' ",
+       "an INI file cannot hold this name or value");
+  Edit(119, "[b]\na\u{b}\t= 8080  \n x#y = b c%(a)s\n\n[ b] \n  b=8080\t\n", 1, "A", "A", "\"",
+       "\"[b]\\a;a\\b;\\9;= 8080  \\a; x#y = b c%(a)s\\a;\\a;[ b] \\a;  b=8080\\9;\\a;\\a;[A]\\a;A = \\22;\\a;\"");
+  Edit(0, "c\t=;\u{a0}'\u{c}\u{1f41f}\u{a0}\u{d}\na=1\t\u{d}\n  \u{1f41f}=8080\n  b  =1\n[ a] ", 1, "", "", " # x% # xa\u{a0}",
+       "an INI file cannot hold this name or value");
+  Edit(57, " \u{d}\n  %(a)s:\u{d}\n", 2, "", "%(a)s", "\u{feff}%\u{a0}\\; ",
+       "\" \\d;\\a;\"");
+  Edit(4, "\u{a0}a =\tx\t\nb  =\"%(a)s\u{feff}  ", 1, "a", ";a", "",
+       "an INI file cannot hold this name or value");
+  Edit(0, "\u{feff}  a=%\u{85}\u{d}\nk\u{e9} =\u{7f}% \u{d}\n\tb  ='\"'' \"  \u{d}\n\t\u{d}\n A  =' # xa \u{c}'\u{d}\n[ \"a\"]\t\u{d}\n[\t\u{1f41f}]  \u{d}\n \u{d}\n", 1, "\u{1f41f}", "A", "1",
+       "\"\\feff;  a=%\\85;\\d;\\a;k\\e9; =\\7f;% \\d;\\a;\\9;b  ='\\22;'' \\22;  \\d;\\a;\\9;\\d;\\a; A  =' # xa \\c;'\\d;\\a;[ \\22;a\\22;]\\9;\\d;\\a;[\\9;\\1f41f;]  \\d;\\a;A=1\\d;\\a; \\d;\\a;\"");
+  Edit(0, "\u{feff}\tk\u{e9}  =[a]:\t[a]:\u{d}\nA=\tx", 1, "", "k\u{e9}", "=\u{2028}'",
+       "\"\\feff;\\9;k\\e9;  ==\\2028;'\\d;\\a;A=\\9;x\"");
+  Edit(0, "[c\t]\n\t\n:=\"\u{1f}\u{c}\"\n \n  [b]\t\na =\t\\\u{a0}b c\n\tb:\u{c}=\n", 1, "b", "x;y", "\t",
+       "an INI file cannot hold this name or value");
+  Edit(98, " a\t= \u{1f41f}\u{2028}  \n A='' ; note\n  x#y \n\n ;\u{e9}\n  %(a)s\t=  '\u{7f}\u{2028}[a]\u{1f41f}'  \n  ", 1, "", "x#y", "''%\\' ; note",
+       "\" a\\9;= \\1f41f;\\2028;  \\a; A='' ; note\\a;  x#y = ''%\\5c;' ; note \\a;\\a; ;\\e9;\\a;  %(a)s\\9;=  '\\7f;\\2028;[a]\\1f41f;'  \\a;  \"");
+  Edit(3, "c=\u{7f}%(a)sa' ", 1, "A", "a\u{d}", "a",
+       "an INI file cannot hold this name or value");
+  Edit(0, "   \n\n\n", 1, "A", "\u{feff}a", "x",
+       "\"   \\a;\\a;\\a;[A]\\a;\\feff;a = x\\a;\"");
+  Edit(0, ";\u{d}\n\u{d}\n [\u{a0}a] \u{d}\n [a]\t\u{d}\n[  b]", 1, "\u{a0}a", "c", "\\\u{e9}\"\u{1f}a\u{2028}",
+       "\";\\d;\\a;\\d;\\a; [\\a0;a] \\d;\\a;c = \\5c;\\e9;\\22;\\1f;a\\2028;\\d;\\a; [a]\\9;\\d;\\a;[  b]\"");
+  Edit(0, "[  a ;b]  \n  [c] \na b= \u{e9}\u{feff}%\u{2028} # x  \n", 1, "c", "a b", "a ; b",
+       "\"[  a ;b]  \\a;  [c] \\a;a b= a ; b  \\a;\"");
+  Edit(97, "[a ]\n c =  \t\nb  =\u{2028}\n[ k\u{e9}  ]\nx;y \n\ta]d    \n  A\n", 1, "a", "b", "\t",
+       "\"[a ]\\a; c =  \\9;\\a;b  =\\22;\\9;\\22;\\a;[ k\\e9;  ]\\a;x;y \\a;\\9;a]d    \\a;  A\\a;\"");
+  Edit(0, "  A='a\u{7f}' \"  ", 1, "", "A", "'' \"",
+       "\"  A='' \\22;  \"");
+  Edit(0, "  ;", 1, "c", "\"a\"", "[a]b c \\a;",
+       "\"  ;\\a;\\a;[c]\\a;\\22;a\\22; = [a]b c \\5c;a;\"");
+  Edit(104, "\t\u{d}\n c=  \nb= \n [\tc]\t\n[  a]\u{d}\na=  \":\";x\n\tc  =]\"\u{1f}\\'; \n  b:\u{feff}'a\u{7f}%\u{a0} \u{d}\n  ", 1, "", "A", "\u{7f}\u{feff}\u{feff} ;\u{c}'",
+       "\"\\9;\\d;\\a; c=  \\a;b= \\a;A = \\7f;\\feff;\\feff; ;\\c;'\\d;\\a; [\\9;c]\\9;\\a;[  a]\\d;\\a;a=  \\22;:\\22;;x\\a;\\9;c  =]\\22;\\1f;\\5c;'; \\a;  b:\\feff;'a\\7f;%\\a0; \\d;\\a;  \"");
+  Edit(0, "\t\nc = x  \n  :  =\t\"\u{2028}\t%(a)s\"\na b  =\t' ;\u{7f} ;\u{feff}' \" \n# note\n  \n", 2, "", ";a", "1",
+       "there is no such section or key");
+  Edit(0, "; note\u{d}\n [  A ]\nb =\u{85} \u{2028}[a]\\n\t\n\ta = \u{feff}\u{a0}", 1, "A", "b", "\u{7f}%(a)s:\u{a0} ",
+       "an INI file cannot hold this name or value");
+  Edit(16, "b=1", 1, "a\u{d}", "A", "\u{feff}",
+       "an INI file cannot hold this name or value");
+  Edit(0, "\tc\t=\\n\nb\t= \n  A  = \u{85}' \n[  b  ] \n\t", 1, "", "A", "\\n\u{1f41f}\u{2028}\t\u{e9}",
+       "\"\\9;c\\9;=\\5c;n\\a;b\\9;= \\a;  A  = \\5c;n\\1f41f;\\2028;\\9;\\e9; \\a;[  b  ] \\a;\\9;\"");
+  Edit(0, "\u{d}\n [\u{1f41f} ]\t\u{d}\n  k\u{e9}\t=\t\u{d}\n;  [a]\u{d}\n", 1, "", "b", "\"'",
+       "\"b = \\22;'\\d;\\a;\\d;\\a; [\\1f41f; ]\\9;\\d;\\a;  k\\e9;\\9;=\\9;\\d;\\a;;  [a]\\d;\\a;\"");
+  Edit(32, "#\u{e9}\u{d}\na b=\u{a0}\\ [a] \u{d}\n\ta\t=  \"%(a)s # x\" \"  \u{d}\n", 1, "", "a b", "",
+       "\"#\\e9;\\d;\\a;a b= \\d;\\a;\\9;a\\9;=  \\22;%(a)s # x\\22; \\22;  \\d;\\a;\"");
+  Edit(32, " a= \":a' \n\t# note\u{d}\n  \u{a0}a=\t\t\n[c\t]\n ;\n", 1, "", "a", "=\\n#",
+       "\" a= =\\5c;n# \\a;\\9;# note\\d;\\a;  \\a0;a=\\9;\\9;\\a;[c\\9;]\\a; ;\\a;\"");
+  Edit(0, "\ta  := # x  \n\na\t=\nb\t=#\u{1f}  \n  c  =x\n[k\u{e9}\t]\n", 1, "", "b", "\"#:\u{2028}\u{e9}\" \"",
+       "\"\\9;a  := # x  \\a;\\a;a\\9;=\\a;b\\9;=\\22;#:\\2028;\\e9;\\22; \\22;  \\a;  c  =x\\a;[k\\e9;\\9;]\\a;\"");
+  Edit(0, " \u{d}\n", 2, "", " a", " x",
+       "there is no such section or key");
+  Edit(0, "\n a:b=; %\t\u{7f}\n\ta= \n\t\n[k\u{e9}]  \n", 1, "k\u{e9}", "a\u{d}", "#\u{7f}\u{7f}",
+       "an INI file cannot hold this name or value");
+  Edit(8, "\t[A  ]", 1, "", "A", "",
+       "\"A = \\a;\\9;[A  ]\"");
+  Edit(4, "  b =\t'' \"\na='\\\u{7f}' \na]=  yes\n", 1, "", "new", "x",
+       "\"  b =\\9;'' \\22;\\a;a='\\5c;\\7f;' \\a;a]=  yes\\a;new = x\\a;\"");
+  Edit(0, "\u{feff}  c\t=\"%\t\u{d}\n\u{d}\n \u{d}\n", 1, "", "\"a\"", "%",
+       "\"\\feff;  c\\9;=\\22;%\\9;\\d;\\a;\\22;a\\22; = %\\d;\\a;\\d;\\a; \\d;\\a;\"");
+  Edit(0, "A=\t\u{85} # x'=\"\u{e9}\t\nc  =  \" ;\"\u{85}':\n  ; [a]\n [c] \n\n", 1, "", "A", "x ",
+       "an INI file cannot hold this name or value");
+  Edit(0, "\t\n  [\tDEFAULT]  \n\t[  a\u{b}]\n\tc =\t:#\u{7f}\u{7f}", 1, "A", " ", "\"\"",
+       "an INI file cannot hold this name or value");
+  Edit(117, "  a=\u{7f}\":\u{d}\n\ta=1 \u{d}\n c=   # x=b c\n  a\t=  %\u{85}#\u{2028} \u{d}\n\t%(a)s= :\u{7f} \n\t\n A=\\\u{e9} ;\\\"\\  \u{d}\n[c  ]\n; [a]\u{d}\n\tA :\t\u{a0}\u{c}\u{d}\n\u{d}\n\tc\t=  ' ", 2, "", "c", "\"\" ;:b c",
+       "\"  a=\\7f;\\22;:\\d;\\a;\\9;a=1 \\d;\\a;  a\\9;=  %\\85;#\\2028; \\d;\\a;\\9;%(a)s= :\\7f; \\a;\\9;\\a; A=\\5c;\\e9; ;\\5c;\\22;\\5c;  \\d;\\a;[c  ]\\a;; [a]\\d;\\a;\\9;A :\\9;\\a0;\\c;\\d;\\a;\\d;\\a;\\9;c\\9;=  ' \"");
+  Edit(16, "\u{feff}", 1, "A", "a\nb", "",
+       "an INI file cannot hold this name or value");
+  Edit(0, "\u{feff}\t\u{c9}=:#\\\u{feff} '\n  A==", 1, "", "\u{c9}", "\"=\"\u{1f41f}",
+       "\"\\feff;\\9;\\c9;=\\22;=\\22;\\1f41f;\\a;  A==\"");
+  Edit(0, "\u{feff}b = \n a=\u{7f}\u{7f}\u{7f}  \u{d}\n  a b = 8080  \n", 2, "c", "\u{e9}", "b c\u{2028}\u{85}\u{1f}\\n ",
+       "there is no such section or key");
+  Edit(0, "\u{feff} \n b= # x\u{e9}=\u{a0}\\\n", 2, "", "b", "\" ;#%(a)s\u{a0}\"",
+       "\"\\feff; \\a;\"");
+  Edit(8, " \n\t", 1, "c", " a", "\"\\n=a:",
+       "an INI file cannot hold this name or value")
+END Cases14;
+
+PROCEDURE Cases15(Case: Check; Edit: Change);
+BEGIN
+  Edit(0, "\u{feff}[c\t]\n\n\n", 1, "c", "a", "x ",
+       "an INI file cannot hold this name or value");
+  Edit(17, "\u{feff} c=\t3", 1, "c", "b", "",
+       "\"\\feff; c=\\9;3\\a;\\a;[c]\\a;b = \"");
+  Edit(39, "c  =\u{d}\n; [a]\u{d}\nc=  \u{d}\n\t[  a  ] ", 1, "a", "c", "",
+       "\"c  =\\d;\\a;; [a]\\d;\\a;c=  \\d;\\a;\\9;[  a  ] \\d;\\a;c = \"");
+  Edit(29, "b\t=\t\t ;a\"a\u{2028} \n\t[\tc  ] \n[  A]  ; note\n", 1, "c", "A", "x ",
+       "an INI file cannot hold this name or value");
+  Edit(8, "b  =\t\u{feff} # x\" ", 1, "", "b", "1",
+       "\"b  =\\9;1 \"");
+  Edit(2, "c\t= # x\u{7f} \na = a'%\"\u{c}'\nb  =   \n[a\t]\n\tc=yes  \n\tA\t=  x", 1, "", "b", "\"\"",
+       "\"c\\9;= # x\\7f; \\a;a = a'%\\22;\\c;'\\a;b  = \\22;\\22;   \\a;[a\\9;]\\a;\\9;c=yes  \\a;\\9;A\\9;=  x\"");
+  Edit(102, " \u{d}\n \"a\"= \"\u{1f}\";x\u{d}\n  [c\t]  \nb=\"\u{85};:\u{feff}\u{d}\n\tb=\"\u{2028}\"\"\t\u{d}\na  : \\:", 1, "", "c", "'\u{1f41f}'",
+       "\" \\d;\\a; \\22;a\\22;= \\22;\\1f;\\22;;x\\d;\\a;c = \\22;'\\1f41f;'\\22;\\d;\\a;  [c\\9;]  \\a;b=\\22;\\85;;:\\feff;\\d;\\a;\\9;b=\\22;\\2028;\\22;\\22;\\9;\\d;\\a;a  : \\5c;:\"");
+  Edit(0, "A=\t  M", 1, "", "A", "'\u{c}\" '",
+       "\"A=\\9;  '\\c;\\22; '\"");
+  Edit(32, "\t[A]\nc =  \nb  = #\u{7f}a\u{d}\n", 2, "A", "c", "x",
+       "\"\\9;[A]\\a;b  = #\\7f;a\\d;\\a;\"");
+  Edit(1, "\t\n[\ta  ]\u{d}\nc= '\u{85}[a]';x\u{d}\n\na b  =8080  \n\t;\u{e9}\n a=\n", 1, "", " ", "",
+       "an INI file cannot hold this name or value");
+  Edit(17, "\u{feff}\na=a ;\u{a0}\u{c}\"\u{d}\n  := ;  # x'\u{1f}\"\u{d}\n[  'a']\t\u{d}\nb='' \t\n\n\t# note\u{d}\n", 1, "", "a", "\"\"",
+       "\"\\feff;\\a;a=\\22;\\22; ;\\a0;\\c;\\22;\\d;\\a;  := ;  # x'\\1f;\\22;\\d;\\a;[  'a']\\9;\\d;\\a;b='' \\9;\\a;\\a;\\9;# note\\d;\\a;\"");
+  Edit(69, "  ; a = 1\u{d}\n  b =;'\u{85}\u{c}\u{7f}\u{d}\n\t[c ]  \u{d}\n  \u{d}\n \u{c9}:'\u{2028}'\"''\u{d}\n  \u{a0}a  =\t\t\\\u{d}\n\tx#y\t=  \u{a0} ", 1, "", "b", "1",
+       "\"  ; a = 1\\d;\\a;  b =1\\d;\\a;\\9;[c ]  \\d;\\a;  \\d;\\a; \\c9;:'\\2028;'\\22;''\\d;\\a;  \\a0;a  =\\9;\\9;\\5c;\\d;\\a;\\9;x#y\\9;=  \\a0; \"");
+  Edit(56, "\u{feff} [ \"a\" ]\n [ A\t]  \u{d}\n; [a]\u{d}\n [a\t]\n \u{d}\n", 1, "A", "x#y", "[a] \u{a0}",
+       "\"\\feff; [ \\22;a\\22; ]\\a; [ A\\9;]  \\d;\\a;x#y = [a] \\a0;\\a;; [a]\\d;\\a; [a\\9;]\\a; \\d;\\a;\"");
+  Edit(0, "  k\u{e9}\t=\t\u{2028}\"\t'[a][a]\nA\t=#% # \n[A ]\n", 2, "c", "A", "8080",
+       "there is no such section or key");
+  Edit(0, "\u{feff}#\u{e9}\n", 1, ":", "A", "x",
+       "\"\\feff;#\\e9;\\a;\\a;[:]\\a;A = x\\a;\"");
+  Edit(114, "a =a", 1, "", "a", " \"' ",
+       "an INI file cannot hold this name or value");
+  Edit(0, "a=\u{7f}[a]\u{feff}\\n\u{c}\n \n c=\n#\nx;y= ;#;%(a)s\t\n\tb=':\u{1f41f} # x \nA=\u{e9}'\n  a b=1 \n# note\n", 1, "", "a", "\"",
+       "\"a=\\22;\\a; \\a; c=\\a;#\\a;x;y= ;#;%(a)s\\9;\\a;\\9;b=':\\1f41f; # x \\a;A=\\e9;'\\a;  a b=1 \\a;# note\\a;\"");
+  Edit(16, "[a\u{b}]  ;x", 1, "a\u{b}", "b", "a\u{d}",
+       "an INI file cannot hold this name or value");
+  Edit(14, "\tc =x\n\nA  = \"\\'\u{7f}''\t", 1, "", "c", "\u{2028}'\u{2028}",
+       "\"\\9;c =\\2028;'\\2028;\\a;\\a;A  = \\22;\\5c;'\\7f;''\\9;\"");
+  Edit(0, "  [ A]  ", 1, "A", "c", "\"\";x",
+       "\"  [ A]  \\a;c = \\22;\\22;;x\"");
+  Edit(76, "A=  \n  a =  \u{85}#\u{1f41f} \n a:b\t= x\n[a]\nc=\tb ca\" ;\na  =\t:\\n[a]\n  ;\n", 1, "a", "c", "",
+       "\"A=  \\a;  a =  \\85;#\\1f41f; \\a; a:b\\9;= x\\a;[a]\\a;c=\\9;\\a;a  =\\9;:\\5c;n[a]\\a;  ;\\a;\"");
+  Edit(29, " [  c\t]", 1, "", "A", "\"",
+       "\"A = \\22;\\a; [  c\\9;]\"");
+  Edit(0, "[  A  ]  \n  A = \n[\u{a0}a]\n  ;\n\t[  a]\n", 2, "A", "c", "a\u{d}b",
+       "there is no such section or key");
+  Edit(120, "A : b c\n [a]\n[c]", 1, "b", "b", "",
+       "\"A : b c\\a; [a]\\a;[c]\\a;\\a;[b]\\a;b = \"");
+  Edit(4, "\u{feff}[ A] \u{d}\nA\t=  \t\u{85}\\n\"\n\t\u{d}\nc= a%\\n\t\u{d}\n\ta:b= 8080  ", 1, "A", "\u{1f41f}", "x",
+       "\"\\feff;[ A] \\d;\\a;A\\9;=  \\9;\\85;\\5c;n\\22;\\a;\\9;\\d;\\a;c= a%\\5c;n\\9;\\d;\\a;\\9;a:b= 8080  \\d;\\a;\\1f41f; = x\"");
+  Edit(2, " [\tc]\u{d}\n\tA\t=''\u{85}%(a)s::  \u{d}\n\u{d}\n \u{d}\n b\t=\\n\t\u{1f41f}\u{1f}\u{c}\t\u{d}\n  c\t=\t\u{d}\n", 1, "b", "b", "",
+       "\" [\\9;c]\\d;\\a;\\9;A\\9;=''\\85;%(a)s::  \\d;\\a;\\d;\\a; \\d;\\a; b\\9;=\\5c;n\\9;\\1f41f;\\1f;\\c;\\9;\\d;\\a;  c\\9;=\\9;\\d;\\a;\\d;\\a;[b]\\d;\\a;b = \\d;\\a;\"");
+  Edit(25, "\u{feff}k\u{e9} =yes \na\t:  \"%(a)s\t\n  [k\u{e9}]\nb=\"=]\\n\" ; note \n[\tb] ; note\n  ;\n\n\tc  = %(a)s # x", 1, "b", "c", " x",
+       "an INI file cannot hold this name or value");
+  Edit(105, "\u{feff} A\nb\t=a\u{85}\u{7f}\"\n c\t=  \n\n\n;\n ;\u{e9}\n[  a]\n", 1, "a", "c", "yes",
+       "\"\\feff; A\\a;b\\9;=a\\85;\\7f;\\22;\\a; c\\9;=  \\a;\\a;\\a;;\\a; ;\\e9;\\a;[  a]\\a;c = yes\\a;\"");
+  Edit(61, "\u{feff}[  a]\t ; note\u{d}\nA =''\"' \"\u{d}\nc='' # x\u{a0}%(a)s' ; note  \u{d}\n  \u{d}\n[A]  #\n\ta:b=# ;\u{1f}\u{a0}  \n", 2, "", "c", "1",
+       "there is no such section or key");
+  Edit(51, "\u{feff}  #\u{e9}\n DEFAULT  = \"\\b c\" ; note\t\u{d}\n\tb  = \n\n#\u{e9}\n", 1, "c", "b", "\"\"",
+       "\"\\feff;  #\\e9;\\a; DEFAULT  = \\22;\\5c;b c\\22; ; note\\9;\\d;\\a;\\9;b  = \\a;\\a;#\\e9;\\a;\\a;[c]\\a;b = '\\22;\\22;'\\a;\"");
+  Edit(0, "\n; [a]\nc=\u{c}[a]\t\na b  =';\u{7f}\u{7f}'\t\na= yes\n\tDEFAELT= \u{e9}\u{e9} #  ", 1, "", "a", "\u{7f} ;#\"\u{1f}",
+       "\"\\a;; [a]\\a;c=\\c;[a]\\9;\\a;a b  =';\\7f;\\7f;'\\9;\\a;a= \\7f; ;#\\22;\\1f;\\a;\\9;DEFAELT= \\e9;\\e9; #  \"");
+  Edit(21, "[  c ]\t ; note", 1, "", "A", "",
+       "\"A = \\a;[  c ]\\9; ; note\"");
+  Edit(1, "\tc=\"\u{feff}'b c\"\" ; note q# a = 1\n", 1, "", "A", "\"'",
+       "\"\\9;c=\\22;\\feff;'b c\\22;\\22; ; note q# a = 1\\a;A=\\22;'\\a;\"");
+  Edit(2, "\tb='\"\u{c}  # x'\n c=\tx\t\n;\u{e9}\n\t:\t='\u{7f}''\na  =\tyes\n\n\t; a = 1\n", 1, "a\u{0}", "a\nb", "",
+       "an INI file cannot hold this name or value");
+  Edit(0, "\na ;b=  ", 1, "\u{1f41f}", "%(a)s", "\";\u{feff}=\\\";x",
+       "\"\\a;a ;b=  \\a;\\a;[\\1f41f;]\\a;%(a)s = \\22;;\\feff;=\\5c;\\22;;x\"");
+  Edit(2, "[A]\u{d}\n  a= \u{1f41f}\u{7f}\u{7f}\t[a]\t\u{d}\n'a'\t= \u{d}\nb= %\t\u{d}\n\u{d}\n", 1, "A", ":", "a\u{d}b",
+       "an INI file cannot hold this name or value");
+  Edit(0, "A=\t# \n  a=1\n  # a = 1\n\t;\u{e9}\n b=''\n", 1, "", "A", "\"",
+       "\"A=\\9;\\22; \\a;  a=1\\a;  # a = 1\\a;\\9;;\\e9;\\a; b=''\\a;\"");
+  Edit(32, "a=x", 1, "", "b", "",
+       "\"a=x\\a;b=\"");
+  Edit(0, "# a = 1\n\tb =   b ca\n  ; a = 1\n\n", 1, "", "b", "''",
+       "\"# a = 1\\a;\\9;b =   ''\\a;  ; a = 1\\a;\\a;\"");
+  Edit(45, "\u{feff}  a\t=  \n; note\n'a'= \u{2028}\n  \n[\u{e9}  ]  \nb\t= '\u{1f}\t\u{2}c% \n[c]  \nc= 8080\na=  x \n", 1, "", "c", " ;",
+       "\"\\feff;  a\\9;=  \\a;; note\\a;'a'= \\2028;\\a;c = \\22; ;\\22;\\a;  \\a;[\\e9;  ]  \\a;b\\9;= '\\1f;\\9;\\2;c% \\a;[c]  \\a;c= 8080\\a;a=  x \\a;\"");
+  Edit(91, "\u{feff}\nb  \n  a\u{b}=%(a)sa \n  \n\tA= 1\n%(a)s =8080\t\n\u{1f41f}:\t\n\t\n#\u{e9}\n", 1, "", "A", "b c\u{a0}b c",
+       "\"\\feff;\\a;b  \\a;  a\\b;=%(a)sa \\a;  \\a;\\9;A= b c\\a0;b c\\a;%(a)s =8080\\9;\\a;\\1f41f;:\\9;\\a;\\9;\\a;#\\e9;\\a;\"");
+  Edit(69, "a  :x\u{d}\n\t\u{1f41f}=\t\u{d}\n[\tA]\u{d}\n\t[\ta:b  ]\u{d}\na=\t8080\u{d}\nb=\u{2028}'\u{7f}\u{d}\nc  =  \u{d}\nb =\t\"\" ; note  \u{d}\n:\u{d}\na =8080\u{d}\nc  =  \u{7f}\u{85}\"", 1, "", "a  :x", "yes",
+       "\"a  :x = yes\\d;\\a;\\9;\\1f41f;=\\9;\\d;\\a;[\\9;A]\\d;\\a;\\9;[\\9;a:b  ]\\d;\\a;a=\\9;8080\\d;\\a;b=\\2028;'\\7f;\\d;\\a;c  =  \\d;\\a;b =\\9;\\22;\\22; ; note  \\d;\\a;:\\d;\\a;a =8080\\d;\\a;c  =  \\7f;\\85;\\22;\"");
+  Edit(64, " c\t:==\n", 1, "", "c\t:", "a ; b",
+       "\" c\\9;:=a ; b\\a;\"");
+  Edit(116, "\u{feff}", 1, "A", "b", "\"\u{c}\"\u{2028}\" \"",
+       "\"\\feff;[A]\\a;b = \\22;\\c;\\22;\\2028;\\22; \\22;\\a;\"");
+  Edit(0, "b\t=\ta\u{1f41f}\\n\u{85}\t  \u{d}\n", 1, "", "b", "\" ; '",
+       "\"b\\9;=\\9;\\22; ; '\\9;  \\d;\\a;\"");
+  Edit(78, " [ A]\u{d}\n a]  =\t\"\" \u{d}\n\u{d}\n  A=\"\" ; note\u{d}\n# [a]\u{d}\n  A=\t\u{c}'\u{2028}'\u{d}\n", 1, "A", "c", "",
+       "\" [ A]\\d;\\a; a]  =\\9;\\22;\\22; \\d;\\a;\\d;\\a;  A=\\22;\\22; ; note\\d;\\a;# [a]\\d;\\a;  A=\\9;\\c;'\\2028;'\\d;\\a;c = \\d;\\a;\"");
+  Edit(0, "\u{feff}a=\"\":\\\";x\t\u{d}\n  \u{d}\n;\u{e9}\u{d}\n\t[k\u{e9} ] \u{d}\n", 1, "k\u{e9}", "a", "\"\"\t[a] # x\";x",
+       "\"\\feff;a=\\22;\\22;:\\5c;\\22;;x\\9;\\d;\\a;  \\d;\\a;;\\e9;\\d;\\a;\\9;[k\\e9; ] \\d;\\a;a=\\22;\\22;\\9;[a] # x\\22;;x\\d;\\a;\"");
+  Edit(72, "\u{feff}c  =\t'b c\u{e9}\u{1f41f}\n\t# a = 1\u{d}\n", 1, "", " a", "yes",
+       "an INI file cannot hold this name or value");
+  Edit(0, "\u{feff}", 1, "A", "a", "1",
+       "\"\\feff;[A]\\a;a = 1\\a;\"");
+  Edit(0, "\ta b\t=;[a]\nc=%'\u{7f}  \n  [x#y\t]\n\ta=' ;%(a)s'\nc  =[a]\u{a0}\"\\n\t\u{1f}\n\u{c9}=\t'' \n[ k\u{e9}  ] \n", 1, "", "A", "x",
+       "\"\\9;a b\\9;=;[a]\\a;c=%'\\7f;  \\a;A = x\\a;  [x#y\\9;]\\a;\\9;a=' ;%(a)s'\\a;c  =[a]\\a0;\\22;\\5c;n\\9;\\1f;\\a;\\c9;=\\9;'' \\a;[ k\\e9;  ] \\a;\"")
+END Cases15;
+
+PROCEDURE Cases16(Case: Check; Edit: Change);
+BEGIN
+  Edit(89, "\u{feff}\ta:b=:\\n]'\u{7f}\u{d}\n[  b ]\u{d}\nc \u{d}\n [A\t] #\u{d}\n b =\t\"%(a)s\"\";x\u{d}\n\t# note\u{d}\n#\u{e9}\u{d}\n  c", 2, "b", "\"a\"", "'%[a]' \"",
+       "there is no such section or key");
+  Edit(59, " \n\tA= [a] \n  [b] #\n  A =  b c \n\nb=\t1\t\n\t[\ta\t]", 1, "a", "a", "",
+       "\" \\a;\\9;A= [a] \\a;  [b] #\\a;  A =  b c \\a;\\a;b=\\9;1\\9;\\a;\\9;[\\9;a\\9;]\\a;a = \"");
+  Edit(53, "\t[c]  ; note\n\ta  =\"b c=\u{1f41f}\";x\nc =\tb cb c\n  A=1\t\n A= \n\nk\u{e9}=\t':\u{7f}:#' ; note  \n A=\t'a=' \"  \n # [a]\n\u{1f41f} =1\n", 1, "c", "\u{1f41f}", "\\n\u{a0}",
+       "\"\\9;[c]  ; note\\a;\\9;a  =\\22;b c=\\1f41f;\\22;;x\\a;c =\\9;b cb c\\a;  A=1\\9;\\a; A= \\a;\\a;k\\e9;=\\9;':\\7f;:#' ; note  \\a; A=\\9;'a=' \\22;  \\a; # [a]\\a;\\1f41f; =\\5c;n\\a0;\\a;\"");
+  Edit(64, "b:  \"%a;[a]\" ; note  \na\t\n\n\tx;y", 2, "", "b:  \"%a;[a]\" ; note", "b cb c\u{e9}",
+       "\"a\\9;\\a;\\a;\\9;x;y\"");
+  Edit(111, "# [a]\n  \u{a0}a  =  \u{1f41f}\\\\n\u{c}\nA='\t'  \n[  c ]\nk\u{e9}  =\"%;\u{e9} \u{feff}\t\n[%(a)s]\n\t\n\u{c9}  :\t\u{feff}\u{7f};b cb c\u{85}\n  \nc:'\n # note\n", 2, "k\u{e9}", "a:b", "'\"\u{1f41f}b c' \"",
+       "there is no such section or key");
+  Edit(0, "\t[\u{1f41f}  ] \nb\t=  \\n\u{1f41f}\"'\t\"  \nx;y=':\u{feff};\u{1f}\u{c}\n\t# note\n%(a)s\t= %\u{e9} a ;  \n;\u{e9}\n \u{c9}=x\n\t[a\t] \n  A\t=\t:\"\u{2028}\\\u{85}\n", 2, "\u{1f41f}", "x;y", "x ",
+       "\"\\9;[\\1f41f;  ] \\a;b\\9;=  \\5c;n\\1f41f;\\22;'\\9;\\22;  \\a;\\9;# note\\a;%(a)s\\9;= %\\e9; a ;  \\a;;\\e9;\\a; \\c9;=x\\a;\\9;[a\\9;] \\a;  A\\9;=\\9;:\\22;\\2028;\\5c;\\85;\\a;\"");
+  Edit(32, " \n  [%(a)s  ]", 2, "%(a)s", "b", "%(a)sb c",
+       "there is no such section or key");
+  Edit(0, "\tc = ''%(a)s'%(a)s' ; note", 1, "", "b", "#\u{2028}\\'\u{2028}\\n",
+       "\"\\9;c = ''%(a)s'%(a)s' ; note\\a;b = #\\2028;\\5c;'\\2028;\\5c;n\"");
+  Edit(10, "c  =;\u{e9}\u{2028} \t  \n\t[a\t] ", 1, "a:b", ":", "%(a)s\u{1f} ;\u{1f}\t",
+       "an INI file cannot hold this name or value");
+  Edit(0, "c=\t'\u{c}\\'\n  ", 1, "", "c", "",
+       "\"c=\\9;\\a;  \"");
+  Edit(59, "\u{feff}# [a]\n\na=8080\t\n  c:\t=\u{7f}", 1, "", "%(a)s", "\"\"\u{7f}\\n\u{e9}",
+       "\"\\feff;# [a]\\a;\\a;a=8080\\9;\\a;  c:\\9;=\\7f;\\a;%(a)s=\\22;\\22;\\7f;\\5c;n\\e9;\"");
+  Edit(16, "\u{d}\n := \u{d}\n\u{d}\nb\t=\u{c}\"a[a]\\n\u{c}\t", 2, "", ":", "\"\u{85}",
+       "\"\\d;\\a;\\d;\\a;b\\9;=\\c;\\22;a[a]\\5c;n\\c;\\9;\"");
+  Edit(0, " [  c ]  \n  \u{1f41f} =\"%(a)s\"\"\n\n", 1, "c", "\u{1f41f}", "x",
+       "\" [  c ]  \\a;  \\1f41f; =x\\a;\\a;\"");
+  Edit(8, "\u{feff}b=' ;\u{85}'\u{d}\nc=;;b c\u{d}\n [\ta  ] \u{d}\n  A  =x\u{d}\n \u{d}\n  # nO\n a b=  ;' \u{d}\n\u{e9}:  %\ta ;#", 1, "a", "\u{e9}", "",
+       "\"\\feff;b=' ;\\85;'\\d;\\a;c=;;b c\\d;\\a; [\\9;a  ] \\d;\\a;  A  =x\\d;\\a; \\d;\\a;  # nO\\a; a b=  ;' \\d;\\a;\\e9;:  \"");
+  Edit(0, "\t\"a\"='\u{feff}=\"' \"\n  a\t=\" ;b c\"\n[ c]\t\n  b =\t\n a=\t\"\u{e9}\"\u{c}\"\" ; note\n[ x;y]\n", 1, "x;y", "A", " ;'\"",
+       "an INI file cannot hold this name or value");
+  Edit(0, ";\nA\t=  \\\u{c} \u{2028}='\n\ta\u{b}=  ", 1, "", "a\u{b}", ":=\u{7f}",
+       "\";\\a;A\\9;=  \\5c;\\c; \\2028;='\\a;\\9;a\\b;=:=\\7f;  \"");
+  Edit(64, "\u{feff}\tb:\t\n \n c  =\t;\u{1f41f}   \n\t\u{e9}  = \\\"\u{1f41f}\u{85} ;\n\n\nb=  'b c%#\u{85}\nc  :\"=;\"  \n  a ;b =\u{feff}\\n \u{1f}\u{1f}:\n\t\n A\t=8080", 1, "", "a", "\"\"",
+       "\"\\feff;\\9;b:\\9;\\a; \\a; c  =\\9;;\\1f41f;   \\a;\\9;\\e9;  = \\5c;\\22;\\1f41f;\\85; ;\\a;\\a;\\a;b=  'b c%#\\85;\\a;c  :\\22;=;\\22;  \\a;  a ;b =\\feff;\\5c;n \\1f;\\1f;:\\a;\\9;\\a; A\\9;=8080\\a;a = \\22;\\22;\"");
+  Edit(0, "\n  [\ta]  \u{d}\n# note\n\t\u{e9}=\t'\t\u{d}\n  A  =\t'' \"\t\n'a'=\t\"\u{feff}\t\"\t\u{d}\n", 1, "a", "c", "\"",
+       "\"\\a;  [\\9;a]  \\d;\\a;# note\\a;\\9;\\e9;=\\9;'\\9;\\d;\\a;  A  =\\9;'' \\22;\\9;\\a;'a'=\\9;\\22;\\feff;\\9;\\22;\\9;\\d;\\a;c = \\22;\\a;\"");
+  Edit(0, " [ a  ]\t\na =\"\" \"  \n[\tA] \n# [a]\n; note\n [c]", 1, "c", "a", " ;",
+       "an INI file cannot hold this name or value");
+  Edit(0, "  [A]  \u{d}\n", 1, "A", "b", "\u{feff}\\\u{1f41f}\u{e9}#\u{85}",
+       "\"  [A]  \\d;\\a;b = \\feff;\\5c;\\1f41f;\\e9;#\\85;\\d;\\a;\"");
+  Edit(0, "  [b\t] \u{d}\n#\u{d}\n ` =\t # x %(a)s\u{d}\n# [a]\u{d}\n#\u{e9}\u{d}\n\u{d}\n\tb  =  \"\u{1f} ;\u{1f41f}%\\n\u{d}\n", 1, "", "a\nb", "\"'\u{1f41f}\";x",
+       "an INI file cannot hold this name or value");
+  Edit(0, "  [b]\n; a = 1\n  a\t=\t\n\nb  ='';x ", 1, "b", "a", "'%(a)s\u{feff} ; # x",
+       "\"  [b]\\a;; a = 1\\a;  a\\9;= '%(a)s\\feff; ; # x\\9;\\a;\\a;b  ='';x \"");
+  Edit(0, "a=b c'\u{d}\n \u{d}\n  A=%'\u{d}\n", 2, "\u{feff}a", "DEFAULT", " \"",
+       "there is no such section or key");
+  Edit(124, " b  =8080\na\t=\\b c\"\\\\ \n\t[\ta ] \u{d}\n c =\t\u{d}\na\n b=\u{1f}\u{1f}\u{7f}\t", 1, "c", "A", ":\u{2028}\u{e9}\u{85}\\\u{1f}",
+       "\" b  =8080\\a;a\\9;=\\5c;b c\\22;\\5c;\\5c; \\a;\\9;[\\9;a ] \\d;\\a; c =\\9;\\d;\\a;a\\a; b=\\1f;\\1f;\\7f;\\9;\\a;\\a;[c]\\a;A = :\\2028;\\e9;\\85;\\5c;\\1f;\"");
+  Edit(0, "[ a  ]\n\tc  =  %(a)s\u{1f}\nb=  1\n%(a)s  = ';' ; note  \n  # [a]\n", 1, "a", "c", "8080",
+       "\"[ a  ]\\a;\\9;c  =  8080\\a;b=  1\\a;%(a)s  = ';' ; note  \\a;  # [a]\\a;\"");
+  Edit(23, "[  a\t] \u{d}\n[\u{a0}a]  \u{d}\n\tc\t=8080\u{d}\n \u{d}\n# note\u{d}\nA=8080\u{d}\n a='\t\u{feff}a';x  ", 2, "a", "a ", "",
+       "there is no such section or key");
+  Edit(98, "\u{d}\nc\t=:\u{d}\na b : ;%(a)s\u{a0}\u{d}\n;\u{e9}\u{d}\n", 2, "", "c", "\"'",
+       "\"\\d;\\a;a b : ;%(a)s\\a0;\\d;\\a;;\\e9;\\d;\\a;\"");
+  Edit(39, "A\t=  yes  \n\n# note\n#\u{e9}\n\tb =;b c\\n\u{feff}\u{1f41f}  \nm=\u{1f41f}#b c%(a)s\u{e9}=  ", 1, "", "b", "#%",
+       "\"A\\9;=  yes  \\a;\\a;# note\\a;#\\e9;\\a;\\9;b =#%  \\a;m=\\1f41f;#b c%(a)s\\e9;=  \"");
+  Edit(32, "\u{feff}", 1, "a", "a", "\t\u{2028}\u{e9}%\u{1f41f}",
+       "\"\\feff;[a]\\a;a = \\22;\\9;\\2028;\\e9;%\\1f41f;\\22;\\a;\"");
+  Edit(6, "\tA='\u{1f41f} # x\t\nc= a\t\n'a'=  \"\u{7f}\u{e9}:\";x\n[ A] \n", 1, "a", "#", "\u{feff}\u{2028} ;\u{1f41f}",
+       "an INI file cannot hold this name or value");
+  Edit(13, "x;y  =\tx\na=\"\u{a0}\" \"\u{d}\na  =\t\u{2028}\t\n", 2, "", "a", "\"\u{1f} ;\u{7f}\"",
+       "\"x;y  =\\9;x\\a;\"");
+  Edit(32, "  b=  \n\t[b\t]  \u{d}\n %(a)s=  \"\u{a0}\" ; note  \u{d}\nx;y\t=\" \u{d}\n  [\"a\"  ]\n # [a]\n[  c  ]  ", 1, "", "a", "",
+       "\"  b=  \\a;a = \\a;\\9;[b\\9;]  \\d;\\a; %(a)s=  \\22;\\a0;\\22; ; note  \\d;\\a;x;y\\9;=\\22; \\d;\\a;  [\\22;a\\22;  ]\\a; # [a]\\a;[  c  ]  \"");
+  Edit(0, "a=x ", 2, "", "A", "",
+       "there is no such section or key");
+  Edit(33, "\n \n c=\"\" \" \n \n;\n\n  \n", 1, "", "c", "8080",
+       "\"\\a; \\a; c=8080 \\a; \\a;;\\a;\\a;  \\a;\"");
+  Edit(51, "k\u{e9}\t=='\u{e9}\u{a0}\n[  b] ; note\n[ a]\t #\nc\t= \"\" ; note\n  ; a = 1\n b\t= '\t[a]'  \n[\u{e9}]\t ; note\n\n[ b]\t #\n", 1, "b", "a", "\\#",
+       "\"k\\e9;\\9;=='\\e9;\\a0;\\a;[  b] ; note\\a;[ a]\\9; #\\a;c\\9;= \\22;\\22; ; note\\a;  ; a = 1\\a; b\\9;= '\\9;[a]'  \\a;[\\e9;]\\9; ; note\\a;\\a;[ b]\\9; #\\a;a = \\5c;#\\a;\"");
+  Edit(0, "\n a  = b c\u{1f41f}  \n  b\t= \"\" \"  \n  \nA  =\t\u{feff}  \na]=\u{c}\"\\n\"# \u{b}=yes", 1, "", "c", "a\u{d}b",
+       "an INI file cannot hold this name or value");
+  Edit(16, "# [a]", 1, "a ", "b", "\u{7f}b c'\t;",
+       "an INI file cannot hold this name or value");
+  Edit(53, "  A=yes\t\u{d}\n%(a)s =\\=\u{e9}\u{1f41f}b  c\t\u{d}\n[  A]\t ; note; a = 1\u{d}\n", 1, "A", "a", "\"",
+       "\"  A=yes\\9;\\d;\\a;%(a)s =\\5c;=\\e9;\\1f41f;b  c\\9;\\d;\\a;[  A]\\9; ; note; a = 1\\d;\\a;a=\\22;\\d;\\a;\"");
+  Edit(0, "a ;b=  \"\t\u{1f}[a]\" \" \n\t\u{a0}a\t=\u{85}\u{85}\n  \n  [k\u{e9}  ]  \nc= 8080  \n", 1, "k\u{e9}", " a", "8080",
+       "an INI file cannot hold this name or value");
+  Edit(64, "\tA\t=:'%(a)s\u{feff}[a]\t\u{d}\na =\u{d}\n; [a]\u{d}\n[  a]\u{d}\n  c  = #'b c= # x\u{d}\n  b  ", 2, "b", "A", " # x \"\"=",
+       "there is no such section or key")
+END Cases16;
+
+PROCEDURE All*(Case: Check; Edit: Change);
+BEGIN
+  Cases0(Case, Edit); Cases1(Case, Edit); Cases2(Case, Edit); Cases3(Case, Edit); Cases4(Case, Edit); Cases5(Case, Edit); Cases6(Case, Edit); Cases7(Case, Edit); Cases8(Case, Edit); Cases9(Case, Edit); Cases10(Case, Edit); Cases11(Case, Edit); Cases12(Case, Edit); Cases13(Case, Edit); Cases14(Case, Edit); Cases15(Case, Edit); Cases16(Case, Edit)
+END All;
+END Cases.

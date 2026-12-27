@@ -1,0 +1,1113 @@
+(*! Do you want settings that people edit by hand? This reads and changes them. It has no lists and no dates, and it does not know which
+    settings your program has: a key that is spelled wrong is just one that you never ask for. *)
+(** INI files read into one plain value. Settings are read by section and key, and can be changed without touching the rest of the
+    file. Nothing needs closing.
+
+    INI has no standard. Without options, lines are `[section]`, `key = value`, or comments that start with ; or #. Values are
+    literal: quotes and % stay, and there are no escapes. Keys before the first header are in the section "". *)
+MODULE INI;
+IMPORT Bytes, Files := IO.Files, IO, Managed := Bytes.Managed, Strings := Text, UTF8 := Text.UTF8;
+
+CONST
+  (** Done. After any other status the results are unchanged; only `err` is always set. *)
+  Ok* = 0;
+  (** There is no such section or key. *)
+  Missing* = 1;
+  (** The key is there, but its value is not written as that type. *)
+  WrongType* = 2;
+  (** The file would not give this name or value back the same, for example because it has a line end. *)
+  Unsupported* = 3;
+  (** A line that is not INI. *)
+  Syntax* = 4;
+  (** A section or a key is defined twice. *)
+  Duplicate* = 5;
+  (** The input is not UTF-8. *)
+  InvalidUTF8* = 6;
+  (** Over one of the limits in Options. *)
+  TooLarge* = 7;
+  (** The limits in Options are negative or over MaxBytes or MaxEntries. *)
+  InvalidRange* = 8;
+  (** Out of memory. *)
+  NoSpace* = 9;
+  (** There is no such file. *)
+  FileMissing* = 10;
+  (** The file is there but cannot be read. *)
+  CannotRead* = 11;
+
+  (** The highest value of `bytes` in Options: 1 GiB. *)
+  MaxBytes* = 1073741824;   (* LIMITS.md#one-gibibyte *)
+  (** The highest value of `entries` in Options. *)
+  MaxEntries* = 10000000;   (* LIMITS.md#one-gibibyte *)
+
+  (* What was wrong, for Explain. *)
+  NoReason = 0; WantLine = 1; WantKey = 2; WantBracket = 3; WantName = 4; WantLineEnd = 5; Zero = 6; LoneReturn = 7;
+  TwiceKey = 8; TwiceSection = 9; ManyBytes = 10; ManyEntries = 11; Denied = 12; IsDirectory = 13; BadPath = 14;
+
+  (* What a line is. *)
+  Nothing = 0;          (* Blank or a comment. *)
+  Header = 1; Setting = 2; Bad = 3;
+
+  (* The index of a document is a table of nodes, NodeSize bytes each in
+     little-endian fields. Node 0 is the document, then come its sections, then
+     the keys of each section, all in the order of the file. A key stands for
+     its last line, and its children for the lines before that. Names and values
+     stay in the source. The keys before the first header are in a section with
+     an empty name, which no header can have. *)
+  NodeSize = 44;
+  NameAt = 0; NameSize = 4;
+  LineAt = 8;                    (* The number of its line, *)
+  StartAt = 12;                  (* and where that starts. *)
+  TailAt = 16;                   (* For a section, the end of its last header or key line. *)
+  LeftAt = 20; RightAt = 24;     (* Smaller and larger names of the same parent, 0 for none. *)
+  FirstAt = 28; CountAt = 32;    (* Children. *)   (* LIMITS.md#layout-of-a-node *)
+  RootAt = 36;                   (* The child to start a search at. *)
+  HashAt = 40;                   (* Of its name. The trees are in the order of the hash and then of the name. *)
+
+TYPE
+  (** The dialect and the limits. Set them with Defaults first, then change a field.
+
+      `bytes`: highest size of the input.
+      `entries`: highest number of sections and lines with a key.
+      `ignoreKeyCase`: Port and PORT are one key. Only for A to Z, and not for sections.
+      `mergeSections`: a repeated [section] goes on with the first one. Otherwise it is a Duplicate.
+      `lastWins`: a repeated key replaces the value before it. Otherwise it is a Duplicate.
+      `colon`: key: value is accepted, too.
+      `inlineComments`: a blank and then ; or # starts a comment in any line.
+      `unquote`: "value" and 'value' lose their quotes.
+      `bareKeys`: a line without = is a key with an empty value. *)
+  Options* = RECORD
+    bytes*: INTEGER;
+    entries*: INTEGER;
+    ignoreKeyCase*: BOOLEAN;
+    mergeSections*: BOOLEAN;
+    lastWins*: BOOLEAN;
+    colon*: BOOLEAN;
+    inlineComments*: BOOLEAN;
+    unquote*: BOOLEAN;
+    bareKeys*: BOOLEAN
+  END;
+
+  (** An INI file in memory. It is a plain value: assign it, keep it, forget it. A new one is an empty file. *)
+  Document* = RECORD
+    source, index: BYTES;
+    options: Options; ready: BOOLEAN;      (* FALSE until options are set. *)
+    start: INTEGER                         (* After a byte order mark. *)
+  END;
+
+  (** What was wrong with the input. Explain makes a sentence of it.
+
+      `code`: the status that the call returned.
+      `name`: the file, or "" for other input.
+      `line`, `column`: from 1, columns in characters; 0 when there is none.
+      `offset`: in bytes of UTF-8 from 0, or -1.
+      `section`, `key`: for Duplicate, what is defined twice.
+      `firstLine`, `firstColumn`: for Duplicate, where it was defined before; otherwise 0. *)
+  Error* = RECORD
+    code*: INTEGER;
+    name*: STRING;
+    line*, column*: INTEGER;
+    offset*: INTEGER;
+    section*, key*: STRING;
+    firstLine*, firstColumn*: INTEGER;
+    reason: INTEGER
+  END;
+
+  (* Where the parts of one line are. *)
+  LineParts = RECORD
+    kind, reason, errorAt: INTEGER;
+    name, value: Bytes.Range;
+    separator: INTEGER;                (* -1 without one. *)
+    quoted: BOOLEAN;                   (* value has quotes around it. *)
+    next: INTEGER                      (* Where the next line starts. *)
+  END;
+
+  (** Goes through the settings of a document, with Next. Start one with Walk, WalkSection or WalkKey. It is a plain value and holds
+      the document as it was then, so Set and Remove do not disturb it.
+
+      `section`, `key`, `value`: the setting that Next came to.
+      `line`: its line, from 1.
+      `replaced`: a later line of the same key counts instead of this one. Only with the option `lastWins`. *)
+  Walker* = RECORD
+    section*, key*, value*: STRING;
+    line*: INTEGER;
+    replaced*: BOOLEAN;
+    doc: Document;
+    nextSection, endSection: INTEGER;      (* The nodes of the sections still to come, *)
+    nextKey, endKey: INTEGER;              (* and of the keys in this one. *)
+    at, lines: INTEGER                     (* This key, and how many of its lines are still to come. *)
+  END;
+
+  Node = POINTER TO NodeRecord;
+  NodeRecord = RECORD
+    name: Bytes.Range; hash, line, start, tail, count: INTEGER;
+    first, last, next: Node;
+    root, left, right: Node; level: INTEGER;   (* An AA tree of the children by name. *)
+    older: Node;                               (* All nodes, to free them. *)
+    place: INTEGER; queue: Node                (* The numbering of Freeze. *)
+  END;
+
+  Parser = RECORD
+    data: BYTES; options: Options; entries: INTEGER;
+    status, reason, errorAt: INTEGER; clash: Node;
+    root, section, newest: Node
+  END;
+
+  Gather = RECORD done: BYTES; block: ARRAY 256 OF BYTE; used: INTEGER END;   (* LIMITS.md#blocks-for-copying *)
+
+(* ---- Bytes ---- *)
+
+(* Hand over the only reference, so that + can extend it in place. *)
+PROCEDURE Take(VAR data: BYTES): BYTES;
+VAR result, empty: BYTES;
+BEGIN result := data; data := empty
+RETURN result
+END Take;
+
+PROCEDURE Put(VAR g: Gather; b: INTEGER);
+BEGIN
+  IF g.used = LEN(g.block) THEN g.done := Take(g.done) + BYTES(g.block); g.used := 0 END;
+  g.block[g.used] := b; INC(g.used)
+END Put;
+
+PROCEDURE Gathered(VAR g: Gather): BYTES;
+VAR rest: BYTES;
+BEGIN
+  ASSERT(Managed.Freeze(g.block, g.used, rest) = Managed.Ok); g.used := 0;
+  IF LEN(g.done) > 0 THEN rest := Take(g.done) + rest END
+RETURN rest
+END Gathered;
+
+(* The bytes from start to before end. *)
+PROCEDURE PutPart(VAR g: Gather; data: BYTES; start, end: INTEGER);
+VAR i: INTEGER;
+BEGIN FOR i := start TO end - 1 DO Put(g, data[i]) END
+END PutPart;
+
+(* As Text.Encode, which in @oberon/stdlib 1.0.0 takes ten times as long. *)
+PROCEDURE PutText(VAR g: Gather; s: STRING);
+VAR i, c: INTEGER;
+BEGIN
+  FOR i := 0 TO LEN(s) - 1 DO
+    c := ORD(s[i]);
+    IF c < 80H THEN Put(g, c)
+    ELSIF c < 800H THEN Put(g, 0C0H + c DIV 64); Put(g, 80H + c MOD 64)
+    ELSIF c < 10000H THEN Put(g, 0E0H + c DIV 4096); Put(g, 80H + c DIV 64 MOD 64); Put(g, 80H + c MOD 64)
+    ELSE Put(g, 0F0H + c DIV 262144); Put(g, 80H + c DIV 4096 MOD 64); Put(g, 80H + c DIV 64 MOD 64); Put(g, 80H + c MOD 64) END
+  END
+END PutText;
+
+PROCEDURE Encoded(s: STRING): BYTES;
+VAR g: Gather;
+BEGIN PutText(g, s)
+RETURN Gathered(g)
+END Encoded;
+
+(* The text of valid UTF-8. *)
+PROCEDURE Decoded(data: BYTES; part: Bytes.Range): STRING;
+VAR block: ARRAY 512 OF BYTE; now: Bytes.Range; piece, s: STRING; i, at, start, end: INTEGER;   (* LIMITS.md#blocks-for-copying *)
+BEGIN
+  start := part.start; end := start + part.count;
+  WHILE start < end DO
+    now.start := 0; now.count := end - start;
+    IF now.count > LEN(block) THEN
+      now.count := LEN(block);
+      WHILE data[start + now.count] DIV 64 = 2 DO DEC(now.count) END   (* not inside a character *)
+    END;
+    FOR i := 0 TO now.count - 1 DO block[i] := data[start + i] END;
+    ASSERT(Strings.DecodeField(block, now, piece, at) = UTF8.Ok);
+    s := s + piece; INC(start, now.count)
+  END
+RETURN s
+END Decoded;
+
+(* The first byte that is not UTF-8, or -1. *)
+PROCEDURE BadByte(data: BYTES): INTEGER;
+VAR block: ARRAY 512 OF BYTE; part: Bytes.Range; i, start, at, bad: INTEGER;   (* LIMITS.md#blocks-for-copying *)
+BEGIN
+  start := 0; bad := -1;
+  WHILE (bad < 0) & (start < LEN(data)) DO
+    part.start := 0; part.count := LEN(data) - start;
+    IF part.count > LEN(block) THEN
+      part.count := LEN(block); i := 0;
+      WHILE (i < 4) & (data[start + part.count] DIV 64 = 2) DO DEC(part.count); INC(i) END   (* not inside a character *)   (* LIMITS.md#fixed-by-the-standard *)
+    END;
+    FOR i := 0 TO part.count - 1 DO block[i] := data[start + i] END;
+    IF UTF8.Validate(block, part, at) # UTF8.Ok THEN bad := start + at END;
+    INC(start, part.count)
+  END
+RETURN bad
+END BadByte;
+
+PROCEDURE Lower(b: INTEGER): INTEGER;
+BEGIN IF (b >= ORD("A")) & (b <= ORD("Z")) THEN INC(b, 32) END
+RETURN b
+END Lower;
+
+(* Below 0, 0 or above 0: a before, equal to or after b. *)
+PROCEDURE Compare(a: BYTES; left: Bytes.Range; b: BYTES; right: Bytes.Range; fold: BOOLEAN): INTEGER;
+VAR i, x, y, order: INTEGER;
+BEGIN
+  i := 0; order := 0;
+  WHILE (order = 0) & (i < left.count) & (i < right.count) DO
+    x := a[left.start + i]; y := b[right.start + i];
+    IF fold THEN x := Lower(x); y := Lower(y) END;
+    order := x - y; INC(i)
+  END;
+  IF order = 0 THEN order := left.count - right.count END
+RETURN order
+END Compare;
+
+(* The same for all of name. *)
+PROCEDURE CompareName(name: BYTES; b: BYTES; right: Bytes.Range; fold: BOOLEAN): INTEGER;
+VAR whole: Bytes.Range;
+BEGIN whole.start := 0; whole.count := LEN(name)
+RETURN Compare(name, whole, b, right, fold)
+END CompareName;
+
+(* ---- One line ---- *)
+
+PROCEDURE IsBlank(b: INTEGER): BOOLEAN;
+RETURN (b = 32) OR (b = 9)
+END IsBlank;
+
+PROCEDURE IsMark(b: INTEGER): BOOLEAN;
+RETURN (b = ORD(";")) OR (b = ORD("#"))
+END IsMark;
+
+(* The part from start to before end, without blanks around it. An empty one is
+   at start. *)
+PROCEDURE Trim(data: BYTES; start, end: INTEGER; VAR part: Bytes.Range);
+VAR first: INTEGER;
+BEGIN
+  first := start;
+  WHILE (first < end) & IsBlank(data[first]) DO INC(first) END;
+  WHILE (end > first) & IsBlank(data[end - 1]) DO DEC(end) END;
+  part.start := first; part.count := end - first;
+  IF part.count = 0 THEN part.start := start END
+END Trim;
+
+(* The dialect: everything about a line is decided here. *)
+PROCEDURE ReadLine(data: BYTES; at: INTEGER; options: Options; VAR line: LineParts);
+VAR blank: LineParts; end, first, limit, i, quote: INTEGER;
+
+  PROCEDURE Fail(reason, at: INTEGER);
+  BEGIN IF line.kind # Bad THEN line.kind := Bad; line.reason := reason; line.errorAt := at END
+  END Fail;
+
+BEGIN
+  line := blank; line.separator := -1;
+  (* The end, without its LF or CR LF. *)
+  end := at;
+  WHILE (end < LEN(data)) & (data[end] # 10) DO
+    IF data[end] = 0 THEN Fail(Zero, end)
+    ELSIF (data[end] = 13) & ((end + 1 = LEN(data)) OR (data[end + 1] # 10)) THEN Fail(LoneReturn, end) END;
+    INC(end)
+  END;
+  line.next := end; IF end < LEN(data) THEN INC(line.next) END;
+  IF (end < LEN(data)) & (end > at) & (data[end - 1] = 13) THEN DEC(end) END;
+  first := at; WHILE (first < end) & IsBlank(data[first]) DO INC(first) END;
+  IF (line.kind # Bad) & (first < end) & ~IsMark(data[first]) THEN
+    (* What is left of a comment. *)
+    limit := end;
+    IF options.inlineComments THEN
+      limit := first; WHILE (limit < end) & ~(IsMark(data[limit]) & IsBlank(data[limit - 1])) DO INC(limit) END
+    END;
+    WHILE IsBlank(data[limit - 1]) DO DEC(limit) END;
+    i := first;
+    IF data[first] = ORD("[") THEN
+      line.kind := Header;
+      WHILE (i < limit) & (data[i] # ORD("]")) DO INC(i) END;
+      Trim(data, first + 1, i, line.name);
+      IF i = limit THEN Fail(WantBracket, limit)
+      ELSIF line.name.count = 0 THEN Fail(WantName, i)
+      ELSIF i + 1 < limit THEN Trim(data, i + 1, limit, line.name); Fail(WantLineEnd, line.name.start) END
+    ELSE
+      line.kind := Setting;
+      WHILE (i < limit) & (data[i] # ORD("=")) & ~(options.colon & (data[i] = ORD(":"))) DO INC(i) END;
+      Trim(data, first, i, line.name);
+      line.value.start := i;
+      IF i = limit THEN IF ~options.bareKeys THEN Fail(WantLine, first) END
+      ELSIF i = first THEN Fail(WantKey, first)
+      ELSE
+        line.separator := i; Trim(data, i + 1, limit, line.value);
+        IF options.unquote & (line.value.count > 0) THEN
+          quote := data[line.value.start];
+          IF (quote = ORD("\"")) OR (quote = ORD("'")) THEN
+            (* A comment starts only after the second quote, so look up to end. *)
+            i := line.value.start + 1; WHILE (i < end) & (data[i] # quote) DO INC(i) END;
+            first := i + 1; WHILE (first < end) & IsBlank(data[first]) DO INC(first) END;
+            IF (i < end) & ((first = end) OR options.inlineComments & (first > i + 1) & IsMark(data[first])) THEN
+              line.quoted := TRUE; INC(line.value.start); line.value.count := i - line.value.start
+            END
+          END
+        END
+      END
+    END
+  END
+END ReadLine;
+
+(* ---- The hash of a name ---- *)
+
+(* The search in a tree compares these first, and reads two names only if they are the same number. Somebody can make many names with one
+   number; then the balance still keeps a search short. *)
+PROCEDURE Mixed(hash, b: INTEGER; fold: BOOLEAN): INTEGER;
+BEGIN IF fold THEN b := Lower(b) END
+RETURN (hash * 31 + b) MOD 2147483647
+END Mixed;
+
+PROCEDURE Hash(data: BYTES; name: Bytes.Range; fold: BOOLEAN): INTEGER;
+VAR i, hash: INTEGER;
+BEGIN hash := 0; FOR i := name.start TO name.start + name.count - 1 DO hash := Mixed(hash, data[i], fold) END
+RETURN hash
+END Hash;
+
+(* Hash for a name that a program gives. *)
+PROCEDURE HashText(name: STRING; fold: BOOLEAN): INTEGER;
+VAR i, c, hash: INTEGER; data: BYTES; whole: Bytes.Range;
+BEGIN
+  hash := 0; i := 0;
+  WHILE i < LEN(name) DO
+    c := ORD(name[i]); INC(i);
+    IF c < 80H THEN hash := Mixed(hash, c, fold)
+    ELSE data := Encoded(name); whole.count := LEN(data); hash := Hash(data, whole, fold); i := LEN(name) END
+  END
+RETURN hash
+END HashText;
+
+(* Compare for a name that a program gives, character by character. In UTF-8 the order of the characters is that of the bytes. *)
+PROCEDURE CompareText(name: STRING; b: BYTES; right: Bytes.Range; fold: BOOLEAN): INTEGER;
+VAR i, x, y, at, end, order: INTEGER;
+BEGIN
+  i := 0; at := right.start; end := at + right.count; order := 0;
+  WHILE (order = 0) & (i < LEN(name)) & (at < end) DO
+    x := ORD(name[i]); y := b[at]; INC(i); INC(at);
+    IF y >= 80H THEN
+      IF y >= 0F0H THEN y := y MOD 8 ELSIF y >= 0E0H THEN y := y MOD 16 ELSE y := y MOD 32 END;
+      WHILE (at < end) & (b[at] DIV 64 = 2) DO y := y * 64 + b[at] MOD 64; INC(at) END
+    END;
+    IF x # y THEN IF fold THEN x := Lower(x); y := Lower(y) END; order := x - y END
+  END;
+  IF order = 0 THEN order := (LEN(name) - i) - (end - at) END
+RETURN order
+END CompareText;
+
+(* Below 0, 0 or above 0: the place of a name in a tree beside the node n. *)
+PROCEDURE Beside(p: Parser; name: Bytes.Range; hash: INTEGER; n: Node; fold: BOOLEAN): INTEGER;
+VAR order: INTEGER;
+BEGIN order := hash - n.hash; IF order = 0 THEN order := Compare(p.data, name, p.data, n.name, fold) END
+RETURN order
+END Beside;
+
+(* ---- The tree ---- *)
+
+PROCEDURE Find(p: Parser; parent: Node; name: Bytes.Range; hash: INTEGER; fold: BOOLEAN): Node;
+VAR n: Node; order: INTEGER;
+BEGIN
+  n := parent.root; order := 1;
+  WHILE (n # NIL) & (order # 0) DO
+    order := Beside(p, name, hash, n, fold);
+    IF order < 0 THEN n := n.left ELSIF order > 0 THEN n := n.right END
+  END
+RETURN n
+END Find;
+
+(* The balance keeps a search short for any order of names, so that a hostile
+   file cannot make it slow. *)
+PROCEDURE Insert(p: Parser; VAR t: Node; n: Node; fold: BOOLEAN);
+VAR other: Node;
+BEGIN
+  IF t = NIL THEN t := n; n.level := 1
+  ELSE
+    IF Beside(p, n.name, n.hash, t, fold) < 0 THEN Insert(p, t.left, n, fold) ELSE Insert(p, t.right, n, fold) END;
+    IF (t.left # NIL) & (t.left.level = t.level) THEN
+      other := t.left; t.left := other.right; other.right := t; t := other
+    END;
+    IF (t.right # NIL) & (t.right.right # NIL) & (t.right.right.level = t.level) THEN
+      other := t.right; t.right := other.left; other.left := t; t := other; INC(t.level)
+    END
+  END
+END Insert;
+
+PROCEDURE Fail(VAR p: Parser; status, reason, at: INTEGER);
+BEGIN p.status := status; p.reason := reason; p.errorAt := at
+END Fail;
+
+(* A new node, or NIL on failure. *)
+PROCEDURE New(VAR p: Parser; at: INTEGER): Node;
+VAR n: Node;
+BEGIN
+  NEW(n);
+  IF n = NIL THEN Fail(p, NoSpace, NoReason, at) ELSE n.older := p.newest; p.newest := n END
+RETURN n
+END New;
+
+(* A new last child of parent. A failure is reported for the byte at. *)
+PROCEDURE Append(VAR p: Parser; parent: Node; name: Bytes.Range; at: INTEGER): Node;
+VAR n: Node;
+BEGIN
+  IF p.entries = p.options.entries THEN Fail(p, TooLarge, ManyEntries, at)
+  ELSE
+    n := New(p, at);
+    IF n # NIL THEN
+      n.name := name;
+      IF parent.last = NIL THEN parent.first := n ELSE parent.last.next := n END;
+      parent.last := n; INC(p.entries); INC(parent.count)
+    END
+  END
+RETURN n
+END Append;
+
+(* The same, to be found by its name. *)
+PROCEDURE Add(VAR p: Parser; parent: Node; name: Bytes.Range; hash: INTEGER; fold: BOOLEAN): Node;
+VAR n: Node;
+BEGIN
+  n := Append(p, parent, name, name.start);
+  IF n # NIL THEN n.hash := hash; Insert(p, parent.root, n, fold) END
+RETURN n
+END Add;
+
+PROCEDURE Release(VAR p: Parser);
+VAR n: Node;
+BEGIN WHILE p.newest # NIL DO n := p.newest; p.newest := n.older; FREE(n) END
+END Release;
+
+PROCEDURE ReadHeader(VAR p: Parser; line: LineParts; number, at: INTEGER);
+VAR n: Node; hash: INTEGER;
+BEGIN
+  hash := Hash(p.data, line.name, FALSE); n := Find(p, p.root, line.name, hash, FALSE);
+  IF n = NIL THEN
+    n := Add(p, p.root, line.name, hash, FALSE);
+    IF n # NIL THEN n.line := number; n.start := at END
+  ELSIF ~p.options.mergeSections THEN Fail(p, Duplicate, TwiceSection, line.name.start); p.clash := n END;
+  p.section := n
+END ReadHeader;
+
+PROCEDURE ReadSetting(VAR p: Parser; line: LineParts; number, at: INTEGER);
+VAR n, earlier: Node; none: Bytes.Range; hash: INTEGER;
+BEGIN
+  IF p.section = NIL THEN
+    none.start := at; none.count := 0; p.section := Add(p, p.root, none, 0, FALSE);
+    IF p.section # NIL THEN p.section.start := at END
+  END;
+  IF p.section # NIL THEN
+    hash := Hash(p.data, line.name, p.options.ignoreKeyCase); n := Find(p, p.section, line.name, hash, p.options.ignoreKeyCase);
+    IF n = NIL THEN n := Add(p, p.section, line.name, hash, p.options.ignoreKeyCase)
+    ELSIF ~p.options.lastWins THEN Fail(p, Duplicate, TwiceKey, line.name.start); p.clash := n
+    ELSE
+      earlier := Append(p, n, n.name, line.name.start);
+      IF earlier # NIL THEN earlier.line := n.line; earlier.start := n.start END
+    END
+  END;
+  IF p.status = Ok THEN n.name := line.name; n.line := number; n.start := at END
+END ReadSetting;
+
+(* From start, the first line. Then number and at are those of the last one. *)
+PROCEDURE ReadDocument(VAR p: Parser; start: INTEGER; VAR number, at: INTEGER);
+VAR line: LineParts;
+BEGIN
+  number := 0; line.next := start;
+  p.root := New(p, start);
+  WHILE (p.status = Ok) & (line.next < LEN(p.data)) DO
+    at := line.next; INC(number); ReadLine(p.data, at, p.options, line);
+    CASE line.kind OF
+      Nothing:
+    | Header: ReadHeader(p, line, number, at)
+    | Setting: ReadSetting(p, line, number, at)
+    | Bad: Fail(p, Syntax, line.reason, line.errorAt)
+    END;
+    IF (p.status = Ok) & (line.kind # Nothing) THEN p.section.tail := line.next END
+  END
+END ReadDocument;
+
+(* ---- From the tree to an index ---- *)
+
+PROCEDURE PutField(VAR g: Gather; value: INTEGER);
+VAR i: INTEGER;
+BEGIN FOR i := 1 TO 4 DO Put(g, value MOD 256); value := value DIV 256 END   (* LIMITS.md#layout-of-a-node *)
+END PutField;
+
+PROCEDURE PutPlace(VAR g: Gather; n: Node);
+VAR place: INTEGER;
+BEGIN place := 0; IF n # NIL THEN place := n.place END; PutField(g, place)
+END PutPlace;
+
+(* Number the nodes level by level, so that children get neighbouring places,
+   and write each one down once its children have theirs. *)
+PROCEDURE Freeze(root: Node): BYTES;
+VAR g: Gather; n, child, tail: Node; places: INTEGER;
+BEGIN
+  n := root; tail := root; places := 1;
+  WHILE n # NIL DO
+    child := n.first;
+    WHILE child # NIL DO
+      child.place := places; INC(places); tail.queue := child; tail := child; child := child.next
+    END;
+    PutField(g, n.name.start); PutField(g, n.name.count); PutField(g, n.line); PutField(g, n.start); PutField(g, n.tail);
+    PutPlace(g, n.left); PutPlace(g, n.right); PutPlace(g, n.first); PutField(g, n.count); PutPlace(g, n.root); PutField(g, n.hash);
+    n := n.queue
+  END
+RETURN Gathered(g)
+END Freeze;
+
+PROCEDURE Field(doc: Document; at, field: INTEGER): INTEGER;
+VAR i: INTEGER;
+BEGIN i := at * NodeSize + field
+RETURN doc.index[i] + 256 * (doc.index[i + 1] + 256 * (doc.index[i + 2] + 256 * doc.index[i + 3]))
+END Field;
+
+PROCEDURE NameOf(doc: Document; at: INTEGER; VAR name: Bytes.Range);
+BEGIN name.start := Field(doc, at, NameAt); name.count := Field(doc, at, NameSize)
+END NameOf;
+
+(* The child of the node parent with that name, or 0. *)
+PROCEDURE Child(doc: Document; parent: INTEGER; name: STRING; fold: BOOLEAN): INTEGER;
+VAR part: Bytes.Range; at, hash, order: INTEGER;
+BEGIN
+  hash := HashText(name, fold); at := Field(doc, parent, RootAt); order := 1;
+  WHILE (at # 0) & (order # 0) DO
+    order := hash - Field(doc, at, HashAt);
+    IF order = 0 THEN NameOf(doc, at, part); order := CompareText(name, doc.source, part, fold) END;
+    IF order < 0 THEN at := Field(doc, at, LeftAt) ELSIF order > 0 THEN at := Field(doc, at, RightAt) END
+  END
+RETURN at
+END Child;
+
+PROCEDURE SectionOf(doc: Document; section: STRING): INTEGER;
+VAR at: INTEGER;
+BEGIN at := 0; IF LEN(doc.index) > 0 THEN at := Child(doc, 0, section, FALSE) END
+RETURN at
+END SectionOf;
+
+PROCEDURE KeyOf(doc: Document; section, key: STRING): INTEGER;
+VAR at: INTEGER;
+BEGIN at := SectionOf(doc, section); IF at # 0 THEN at := Child(doc, at, key, doc.options.ignoreKeyCase) END
+RETURN at
+END KeyOf;
+
+(* ---- Reading ---- *)
+
+(*! Does the setting have a default? Put it into `value` before the call: Missing leaves it there. But check for WrongType and tell
+    the user, for then the setting is there and wrong. *)
+(** The value of a key as text. Missing leaves `value` unchanged. The keys before the first header are in the section "".
+
+    The section comes first, then the key. Both are of type STRING, so the compiler cannot tell if they are the wrong way round: the
+    result is Missing. *)
+PROCEDURE GetText*(doc: Document; section, key: STRING; VAR value: STRING): INTEGER;
+VAR line: LineParts; status, at: INTEGER;
+BEGIN
+  status := Missing; at := KeyOf(doc, section, key);
+  IF at # 0 THEN
+    ReadLine(doc.source, Field(doc, at, StartAt), doc.options, line);
+    value := Decoded(doc.source, line.value); status := Ok
+  END
+RETURN status
+END GetText;
+
+(** The value of a key as an integer: decimal digits that fit in 64 bits, with or without a sign. Missing and WrongType leave `value`
+    unchanged. *)
+PROCEDURE GetInt*(doc: Document; section, key: STRING; VAR value: INTEGER): INTEGER;
+VAR text: STRING; status, n, at: INTEGER;
+BEGIN
+  status := GetText(doc, section, key, text);
+  IF status = Ok THEN
+    IF Strings.ParseInt(text, n, at) = 0 THEN value := n ELSE status := WrongType END
+  END
+RETURN status
+END GetInt;
+
+(** The value of a key as a number, such as 42, -2.5 or 1e6. One that is too large for a REAL is a WrongType. Missing and WrongType
+    leave `value` unchanged. *)
+PROCEDURE GetReal*(doc: Document; section, key: STRING; VAR value: REAL): INTEGER;
+VAR text: STRING; status, at: INTEGER; x: REAL;
+BEGIN
+  status := GetText(doc, section, key, text);
+  IF status = Ok THEN
+    IF Strings.ParseReal(text, x, at) = 0 THEN value := x ELSE status := WrongType END
+  END
+RETURN status
+END GetReal;
+
+(** The value of a key as a yes or no: true, yes, on, 1, or false, no, off, 0, in capitals or not. Missing and WrongType leave `value`
+    unchanged. *)
+PROCEDURE GetBool*(doc: Document; section, key: STRING; VAR value: BOOLEAN): INTEGER;
+VAR text: STRING; status: INTEGER;
+BEGIN
+  status := GetText(doc, section, key, text);
+  IF status = Ok THEN
+    text := Strings.LowerASCII(text);
+    IF (text = "true") OR (text = "yes") OR (text = "on") OR (text = "1") THEN value := TRUE
+    ELSIF (text = "false") OR (text = "no") OR (text = "off") OR (text = "0") THEN value := FALSE
+    ELSE status := WrongType END
+  END
+RETURN status
+END GetBool;
+
+(** The line of a key, from 1, to say where a setting is wrong. With an empty key it is the line of the [section]. 0 if there is
+    none. *)
+PROCEDURE Line*(doc: Document; section, key: STRING): INTEGER;
+VAR at, line: INTEGER;
+BEGIN
+  IF key = "" THEN at := SectionOf(doc, section) ELSE at := KeyOf(doc, section, key) END;
+  line := 0; IF at # 0 THEN line := Field(doc, at, LineAt) END
+RETURN line
+END Line;
+
+(* ---- Walking ---- *)
+
+(** The section at `index`, in the order of the file; `index` then moves on. Start with 0 and call it until it returns FALSE: there
+    are no more sections, and `section` and `index` are unchanged. Keys before the first header come first, as the section "". *)
+PROCEDURE NextSection*(doc: Document; VAR index: INTEGER; VAR section: STRING): BOOLEAN;
+VAR name: Bytes.Range; found: BOOLEAN;
+BEGIN
+  found := (LEN(doc.index) > 0) & (index >= 0) & (index < Field(doc, 0, CountAt));
+  IF found THEN NameOf(doc, Field(doc, 0, FirstAt) + index, name); section := Decoded(doc.source, name); INC(index) END
+RETURN found
+END NextSection;
+
+(*! Do you want every setting, or all of one section? Use Walk or WalkSection and not a loop that asks for one name after the other:
+    a call with a name has to compare the whole name each time. *)
+(** Get ready to go through all settings, section by section and in the order of the file. The first Next goes to the first one. *)
+PROCEDURE Walk*(doc: Document; VAR w: Walker);
+VAR new: Walker;
+BEGIN
+  IF LEN(doc.index) > 0 THEN
+    new.doc := doc; new.nextSection := Field(doc, 0, FirstAt); new.endSection := new.nextSection + Field(doc, 0, CountAt)
+  END;
+  w := new
+END Walk;
+
+(** The same for one section. There is nothing to go through if it is missing or has no keys. *)
+PROCEDURE WalkSection*(doc: Document; section: STRING; VAR w: Walker);
+VAR new: Walker; at: INTEGER;
+BEGIN
+  at := SectionOf(doc, section);
+  IF at # 0 THEN new.doc := doc; new.nextSection := at; new.endSection := at + 1 END;
+  w := new
+END WalkSection;
+
+(** The same for one key: each of its lines. There is more than one only with the option `lastWins`, and the last is that of
+    GetText. *)
+PROCEDURE WalkKey*(doc: Document; section, key: STRING; VAR w: Walker);
+VAR new: Walker; name: Bytes.Range; at: INTEGER;
+BEGIN
+  at := KeyOf(doc, section, key);
+  IF at # 0 THEN
+    new.doc := doc; new.section := section; NameOf(doc, at, name); new.key := Decoded(doc.source, name);
+    new.at := at; new.lines := Field(doc, at, CountAt) + 1
+  END;
+  w := new
+END WalkKey;
+
+(** Go to the next setting. FALSE if there are no more; then `w` still has the last one.
+
+    With the option `lastWins` the lines of a repeated key come one after the other, the one that counts last. *)
+PROCEDURE Next*(VAR w: Walker): BOOLEAN;
+VAR line: LineParts; name: Bytes.Range; at, section: INTEGER; found: BOOLEAN;
+BEGIN
+  IF w.lines = 0 THEN
+    WHILE (w.nextKey = w.endKey) & (w.nextSection < w.endSection) DO
+      section := w.nextSection; INC(w.nextSection);
+      w.nextKey := Field(w.doc, section, FirstAt); w.endKey := w.nextKey + Field(w.doc, section, CountAt);
+      IF w.nextKey < w.endKey THEN NameOf(w.doc, section, name); w.section := Decoded(w.doc.source, name) END
+    END;
+    IF w.nextKey < w.endKey THEN
+      w.at := w.nextKey; INC(w.nextKey); w.lines := Field(w.doc, w.at, CountAt) + 1;
+      NameOf(w.doc, w.at, name); w.key := Decoded(w.doc.source, name)
+    END
+  END;
+  found := w.lines > 0;
+  IF found THEN
+    DEC(w.lines); w.replaced := w.lines > 0; at := w.at;
+    IF w.replaced THEN at := Field(w.doc, at, FirstAt) + Field(w.doc, at, CountAt) - w.lines END;
+    ReadLine(w.doc.source, Field(w.doc, at, StartAt), w.doc.options, line);
+    w.value := Decoded(w.doc.source, line.value); w.line := Field(w.doc, at, LineAt)
+  END
+RETURN found
+END Next;
+
+
+(* ---- Errors ---- *)
+
+(** What each status means, in a few words without a capital or a full stop, for a message. After a failed Parse or LoadFile,
+    Explain says more. *)
+PROCEDURE Describe*(status: INTEGER): STRING;
+VAR s: STRING;
+BEGIN
+  CASE status OF
+    Ok: s := "no error"
+  | Missing: s := "there is no such section or key"
+  | WrongType: s := "the value has another type"
+  | Unsupported: s := "an INI file cannot hold this name or value"
+  | Syntax: s := "this is not a valid INI file"
+  | Duplicate: s := "a section or a key is defined twice"
+  | InvalidUTF8: s := "this is not valid UTF-8"
+  | TooLarge: s := "a size limit was exceeded"
+  | InvalidRange: s := "the limits are outside their range"
+  | NoSpace: s := "there is not enough memory"
+  | FileMissing: s := "the file does not exist"
+  | CannotRead: s := "the file cannot be read"
+  ELSE s := "unknown status" END
+RETURN s
+END Describe;
+
+(* A name from a file, for a message: at most Long characters, and none that could break or disguise a line of a log. *)
+PROCEDURE Safe(name: STRING): STRING;
+CONST Long = 200;   (* LIMITS.md#length-of-a-name *)
+VAR s: STRING; i, c, count: INTEGER;
+BEGIN
+  count := LEN(name); IF count > Long THEN count := Long END;
+  FOR i := 0 TO count - 1 DO
+    c := ORD(name[i]);
+    IF (c < 32) OR (c >= 127) & (c < 160) OR (c = 61CH) OR (c >= 200EH) & (c <= 200FH) OR (c >= 2028H) & (c <= 202EH) OR
+       (c >= 2066H) & (c <= 2069H) THEN s := s + "?" ELSE s := s + STR(name[i]) END
+  END;
+  IF count < LEN(name) THEN s := s + "..." END
+RETURN s
+END Safe;
+
+PROCEDURE Reason(err: Error): STRING;
+VAR s: STRING;
+BEGIN
+  CASE err.reason OF
+    WantLine: s := "expected key = value, a [section] or a comment"
+  | WantKey: s := "expected a key before the ="
+  | WantBracket: s := "expected ] after the name of the section"
+  | WantName: s := "expected the name of a section between [ and ]"
+  | WantLineEnd: s := "expected the end of the line after ]"
+  | Zero: s := "expected text, not a zero byte"
+  | LoneReturn: s := "expected a line feed after the carriage return"
+  | TwiceKey, TwiceSection:
+    IF err.reason = TwiceSection THEN s := "the section [" + Safe(err.section) + "]"
+    ELSE s := "the key " + Safe(err.key); IF err.section # "" THEN s := s + (" in [" + Safe(err.section) + "]") END END;
+    s := s + (" is already defined on line " + Strings.FromInt(err.firstLine))
+  | ManyBytes: s := "the input is larger than the limit"
+  | ManyEntries: s := "there are more sections and keys than the limit"
+  | Denied: s := "no permission to read the file"
+  | IsDirectory: s := "this is a directory, not a file"
+  | BadPath: s := "this is not a valid file name"
+  ELSE s := Describe(err.code) END
+RETURN s
+END Reason;
+
+(** The error as one sentence with its place, such as "line 3, column 1: the key port in [server] is already defined on line 2". It
+    never repeats a value of the file, since that could be a secret. For a Duplicate it does have the name of the section and the key, so
+    a secret that somebody put into a name is in the message. Of a longer name it has the first 200 characters. *)
+PROCEDURE Explain*(err: Error): STRING;
+VAR s: STRING;
+BEGIN
+  s := Safe(err.name);
+  IF s # "" THEN IF err.line > 0 THEN s := s + ", " ELSE s := s + ": " END END;
+  IF err.line > 0 THEN
+    s := s + ("line " + Strings.FromInt(err.line) + ", column " + Strings.FromInt(err.column) + ": ")
+  END
+RETURN s + Reason(err)
+END Explain;
+
+(* ---- Parsing ---- *)
+
+(** Set the options that Parse, ParseBytes and LoadFile use: every switch off, and up to 4 MiB and 100000 entries. *)
+PROCEDURE Defaults*(VAR options: Options);
+VAR plain: Options;
+BEGIN options := plain; options.bytes := 4194304; options.entries := 100000   (* LIMITS.md#defaults *)
+END Defaults;
+
+PROCEDURE Refuse(VAR err: Error; code, reason: INTEGER);
+BEGIN err.code := code; err.reason := reason
+END Refuse;
+
+PROCEDURE Blank(VAR err: Error; name: STRING);
+VAR blank: Error;
+BEGIN err := blank; err.name := name; err.offset := -1
+END Blank;
+
+PROCEDURE CheckLimits(options: Options; VAR err: Error): INTEGER;
+BEGIN
+  IF (options.bytes < 0) OR (options.bytes > MaxBytes) OR (options.entries < 0) OR (options.entries > MaxEntries) THEN
+    Refuse(err, InvalidRange, NoReason)
+  END
+RETURN err.code
+END CheckLimits;
+
+(* Of the byte at, in characters from 1, in the line that starts at start. *)
+PROCEDURE Column(data: BYTES; start, at: INTEGER): INTEGER;
+VAR i, column: INTEGER;
+BEGIN
+  column := 1;
+  FOR i := start TO at - 1 DO IF data[i] DIV 64 # 2 THEN INC(column) END END
+RETURN column
+END Column;
+
+(* For a byte that is not UTF-8: the line it is in. *)
+PROCEDURE LocateBad(data: BYTES; start, bad: INTEGER; VAR number, at: INTEGER);
+VAR i: INTEGER;
+BEGIN
+  number := 1; at := start;
+  FOR i := start TO bad - 1 DO IF data[i] = 10 THEN INC(number); at := i + 1 END END
+END LocateBad;
+
+(* err is blank but for its name. *)
+PROCEDURE Run(data: BYTES; options: Options; VAR doc: Document; VAR err: Error): INTEGER;
+VAR p: Parser; new: Document; bad, number, at: INTEGER;
+BEGIN
+  IF LEN(data) > options.bytes THEN Refuse(err, TooLarge, ManyBytes)
+  ELSE
+    (* Windows editors start a file with a byte order mark. It is not content. *)
+    IF (LEN(data) >= 3) & (data[0] = 0EFH) & (data[1] = 0BBH) & (data[2] = 0BFH) THEN new.start := 3 END;   (* LIMITS.md#fixed-by-the-standard *)
+    p.data := data; p.options := options; at := new.start; number := 0;
+    bad := BadByte(data);
+    IF bad >= 0 THEN Fail(p, InvalidUTF8, NoReason, bad); LocateBad(data, new.start, bad, number, at)
+    ELSE ReadDocument(p, new.start, number, at) END;
+    IF p.status = Ok THEN
+      new.source := data; new.options := options; new.ready := TRUE; new.index := Freeze(p.root);
+      doc := new
+    ELSE
+      err.code := p.status; err.reason := p.reason; err.offset := p.errorAt;
+      err.line := number; err.column := Column(data, at, p.errorAt);
+      IF p.clash # NIL THEN
+        err.firstLine := p.clash.line; err.firstColumn := Column(data, p.clash.start, p.clash.name.start);
+        IF p.reason = TwiceSection THEN err.section := Decoded(data, p.clash.name)
+        ELSE err.section := Decoded(data, p.section.name); err.key := Decoded(data, p.clash.name) END
+      END
+    END;
+    Release(p)
+  END
+RETURN err.code
+END Run;
+
+(** The same as ParseBytes with options of your own. *)
+PROCEDURE ParseBytesWith*(data: BYTES; options: Options; VAR doc: Document; VAR err: Error): INTEGER;
+VAR status: INTEGER;
+BEGIN
+  Blank(err, ""); status := CheckLimits(options, err);
+  IF status = Ok THEN status := Run(data, options, doc, err) END
+RETURN status
+END ParseBytesWith;
+
+(** Read INI from the bytes of a UTF-8 text. `doc` changes only on Ok. *)
+PROCEDURE ParseBytes*(data: BYTES; VAR doc: Document; VAR err: Error): INTEGER;
+VAR options: Options;
+BEGIN Defaults(options)
+RETURN ParseBytesWith(data, options, doc, err)
+END ParseBytes;
+
+(** The same as Parse with options of your own. They stay with the document, so that Set writes what they can read. *)
+PROCEDURE ParseWith*(text: STRING; options: Options; VAR doc: Document; VAR err: Error): INTEGER;
+RETURN ParseBytesWith(Encoded(text), options, doc, err)
+END ParseWith;
+
+(** Read INI from a text. `doc` changes only on Ok, and `err` says what was wrong otherwise. *)
+PROCEDURE Parse*(text: STRING; VAR doc: Document; VAR err: Error): INTEGER;
+RETURN ParseBytes(Encoded(text), doc, err)
+END Parse;
+
+(** The same as LoadFile with options of your own. *)
+PROCEDURE LoadFileWith*(path: STRING; options: Options; VAR doc: Document; VAR err: Error): INTEGER;
+VAR data: BYTES; report: Files.Report; status: INTEGER;
+BEGIN
+  Blank(err, path); status := CheckLimits(options, err);
+  IF status = Ok THEN
+    IF Files.ReadAll(path, options.bytes, data, report) = IO.Ok THEN status := Run(data, options, doc, err)
+    ELSE
+      CASE report.reason OF
+        Files.Missing: Refuse(err, FileMissing, NoReason)
+      | Files.TooLarge: Refuse(err, TooLarge, ManyBytes)
+      | Files.NoMemory: Refuse(err, NoSpace, NoReason)
+      | Files.Denied: Refuse(err, CannotRead, Denied)
+      | Files.IsDirectory: Refuse(err, CannotRead, IsDirectory)
+      | Files.InvalidPath: Refuse(err, CannotRead, BadPath)
+      ELSE Refuse(err, CannotRead, NoReason) END;
+      status := err.code
+    END
+  END
+RETURN status
+END LoadFileWith;
+
+(** Read an INI file. `doc` changes only on Ok, so it is safe to load again into the same variable. `err` says what was wrong
+    otherwise. *)
+PROCEDURE LoadFile*(path: STRING; VAR doc: Document; VAR err: Error): INTEGER;
+VAR options: Options;
+BEGIN Defaults(options)
+RETURN LoadFileWith(path, options, doc, err)
+END LoadFile;
+
+(* ---- Changing ---- *)
+
+(** The whole file as it is now. What Set and Remove did not change is as it was read, byte for byte. To save it, give it to
+    IO.Files.WriteText. *)
+PROCEDURE Format*(doc: Document): STRING;
+VAR whole: Bytes.Range;
+BEGIN whole.start := 0; whole.count := LEN(doc.source)
+RETURN Decoded(doc.source, whole)
+END Format;
+
+(* New lines end as the first line of the file does. *)
+PROCEDURE PutLineEnd(VAR g: Gather; doc: Document);
+VAR i: INTEGER;
+BEGIN
+  i := doc.start; WHILE (i < LEN(doc.source)) & (doc.source[i] # 10) DO INC(i) END;
+  IF (i < LEN(doc.source)) & (i > doc.start) & (doc.source[i - 1] = 13) THEN Put(g, 13) END;
+  Put(g, 10)
+END PutLineEnd;
+
+(* New lines have blanks around the = unless the first key of the file has none. Its line can be one that a later line replaces, and with
+   merged sections it need not be in the first of them. *)
+PROCEDURE PutEquals(VAR g: Gather; doc: Document);
+VAR line: LineParts; section, end, key, start, first, at: INTEGER; tight: BOOLEAN;
+BEGIN
+  tight := FALSE; first := LEN(doc.source); section := 0; end := 0;
+  IF LEN(doc.index) > 0 THEN section := Field(doc, 0, FirstAt); end := section + Field(doc, 0, CountAt) END;
+  WHILE section < end DO
+    IF Field(doc, section, CountAt) > 0 THEN
+      key := Field(doc, section, FirstAt);
+      IF Field(doc, key, CountAt) > 0 THEN key := Field(doc, key, FirstAt) END;
+      start := Field(doc, key, StartAt); IF start < first THEN first := start END
+    END;
+    INC(section)
+  END;
+  IF first < LEN(doc.source) THEN
+    ReadLine(doc.source, first, doc.options, line); at := line.separator;
+    tight := (at >= 0) & ~IsBlank(doc.source[at - 1]) & ((at + 1 = LEN(doc.source)) OR ~IsBlank(doc.source[at + 1]))
+  END;
+  IF ~tight THEN Put(g, 32) END; Put(g, ORD("=")); IF ~tight THEN Put(g, 32) END
+END PutEquals;
+
+(* TRUE if the line text gives exactly this back. *)
+PROCEDURE GivesBack(text: BYTES; options: Options; kind: INTEGER; name, value: BYTES): BOOLEAN;
+VAR line: LineParts;
+BEGIN ReadLine(text, 0, options, line)
+RETURN (line.kind = kind) & (CompareName(name, text, line.name, FALSE) = 0) & (CompareName(value, text, line.value, FALSE) = 0)
+END GivesBack;
+
+PROCEDURE PutValue(VAR g: Gather; value: BYTES; quote: INTEGER);
+BEGIN
+  IF quote # 0 THEN Put(g, quote) END;
+  PutPart(g, value, 0, LEN(value));
+  IF quote # 0 THEN Put(g, quote) END
+END PutValue;
+
+(* Without quotes if that gives the value back, else with them. *)
+PROCEDURE QuoteAt(try: INTEGER): INTEGER;
+VAR quote: INTEGER;
+BEGIN quote := 0; IF try = 1 THEN quote := ORD("\"") ELSIF try = 2 THEN quote := ORD("'") END
+RETURN quote
+END QuoteAt;
+
+(* The line that starts at start, with another value. *)
+PROCEDURE ChangedLine(doc: Document; start: INTEGER; value: BYTES; VAR text: BYTES; VAR next: INTEGER): BOOLEAN;
+VAR g: Gather; line: LineParts; name: Gather; key: BYTES; try, from, to, quote: INTEGER; fits: BOOLEAN;
+BEGIN
+  ReadLine(doc.source, start, doc.options, line); next := line.next;
+  PutPart(name, doc.source, line.name.start, line.name.start + line.name.count); key := Gathered(name);
+  from := line.value.start; to := from + line.value.count; try := 0; fits := FALSE;
+  IF line.quoted THEN DEC(from); INC(to); try := -1 END;     (* first with the quotes it has *)
+  IF line.separator < 0 THEN from := line.name.start + line.name.count; to := from END;
+  WHILE ~fits & (try < 3) DO   (* LIMITS.md#ways-to-write-a-value *)
+    PutPart(g, doc.source, start, from);
+    IF line.separator < 0 THEN PutEquals(g, doc)
+    ELSIF (from = line.separator + 1) & (line.value.count = 0) & ~line.quoted & IsBlank(doc.source[from - 2]) THEN Put(g, 32) END;
+    IF try < 0 THEN quote := doc.source[from] ELSE quote := QuoteAt(try) END;
+    PutValue(g, value, quote);
+    PutPart(g, doc.source, to, line.next);
+    text := Gathered(g); fits := GivesBack(text, doc.options, Setting, key, value); INC(try)
+  END
+RETURN fits
+END ChangedLine;
+
+(* A new line without its end. *)
+PROCEDURE NewLine(doc: Document; key, value: BYTES; VAR text: BYTES): BOOLEAN;
+VAR g: Gather; try: INTEGER; fits: BOOLEAN;
+BEGIN
+  try := 0; fits := FALSE;
+  WHILE ~fits & (try < 3) DO   (* LIMITS.md#ways-to-write-a-value *)
+    PutPart(g, key, 0, LEN(key)); PutEquals(g, doc); PutValue(g, value, QuoteAt(try));
+    text := Gathered(g); fits := GivesBack(text, doc.options, Setting, key, value); INC(try)
+  END
+RETURN fits
+END NewLine;
+
+(* TRUE if nothing follows the last line end but blanks, or there is no line. *)
+PROCEDURE EndsBlank(doc: Document): BOOLEAN;
+VAR at: INTEGER;
+BEGIN
+  at := LEN(doc.source);
+  IF (at > doc.start) & (doc.source[at - 1] = 10) THEN DEC(at) END;
+  WHILE (at > doc.start) & (IsBlank(doc.source[at - 1]) OR (doc.source[at - 1] = 13)) DO DEC(at) END
+RETURN (at = doc.start) OR (doc.source[at - 1] = 10)
+END EndsBlank;
+
+(* Put a new line in: after the last key of its section, or at the start of the
+   file for a first key before all sections, or under a new header at the end. *)
+PROCEDURE Placed(doc: Document; section: STRING; text: BYTES; VAR changed: BYTES): BOOLEAN;
+VAR g, h: Gather; none, header: BYTES; node, at: INTEGER; open, fits: BOOLEAN;
+BEGIN
+  node := SectionOf(doc, section); fits := TRUE;
+  IF node # 0 THEN at := Field(doc, node, TailAt) ELSIF section = "" THEN at := doc.start ELSE at := LEN(doc.source) END;
+  PutPart(g, doc.source, 0, at);
+  open := (at > doc.start) & (doc.source[at - 1] # 10);      (* the last line has no end, and will have none *)
+  IF open THEN PutLineEnd(g, doc) END;
+  IF (node = 0) & (section # "") THEN
+    Put(h, ORD("[")); PutText(h, section); Put(h, ORD("]")); header := Gathered(h);
+    fits := GivesBack(header, doc.options, Header, Encoded(section), none);
+    IF ~EndsBlank(doc) THEN PutLineEnd(g, doc) END;
+    PutPart(g, header, 0, LEN(header)); PutLineEnd(g, doc)
+  END;
+  PutPart(g, text, 0, LEN(text));
+  IF ~open THEN PutLineEnd(g, doc) END;
+  PutPart(g, doc.source, at, LEN(doc.source)); changed := Gathered(g)
+RETURN fits
+END Placed;
+
+(** Give a key a value, in its line if it has one. Only that line changes, or one is added; a new section goes to the end of the file.
+
+    Unsupported: the name or the value would not be read back the same, for example with a line end, or with blanks at its ends
+    unless `unquote` is on. TooLarge: the file would be over its limits. `doc` changes only on Ok. *)
+PROCEDURE Set*(VAR doc: Document; section, key, value: STRING): INTEGER;
+VAR old, new: Document; err: Error; data, line, changed: BYTES; g: Gather; now: STRING; node, start, next, status: INTEGER; fits: BOOLEAN;
+BEGIN
+  old := doc; IF ~old.ready THEN Defaults(old.options) END;
+  data := Encoded(value); node := KeyOf(old, section, key); status := Ok;
+  IF (GetText(old, section, key, now) # Ok) OR (now # value) THEN
+    IF node # 0 THEN
+      start := Field(old, node, StartAt); fits := ChangedLine(old, start, data, line, next);
+      PutPart(g, old.source, 0, start); PutPart(g, line, 0, LEN(line)); PutPart(g, old.source, next, LEN(old.source));
+      changed := Gathered(g)
+    ELSE fits := NewLine(old, Encoded(key), data, line) & Placed(old, section, line, changed) END;
+    IF ~fits THEN status := Unsupported
+    ELSE
+      status := Run(changed, old.options, new, err);
+      IF (status = Ok) & ((GetText(new, section, key, now) # Ok) OR (now # value)) THEN status := Unsupported END
+    END;
+    IF status = Ok THEN doc := new END
+  END
+RETURN status
+END Set;
+
+(** Take a key out with its line, or with all its lines if it is repeated. The [section] and the comments stay. `doc` changes only
+    on Ok.
+
+    Missing if there is no such key. Unsupported in one rare case: the next line would become the first of the file, and starts with
+    a byte order mark. *)
+PROCEDURE Remove*(VAR doc: Document; section, key: STRING): INTEGER;
+VAR new: Document; err: Error; line: LineParts; g: Gather; name, title: BYTES; at, status: INTEGER; inside: BOOLEAN;
+BEGIN
+  status := Missing;
+  IF KeyOf(doc, section, key) # 0 THEN
+    name := Encoded(key); title := Encoded(section); inside := section = "";
+    PutPart(g, doc.source, 0, doc.start); at := doc.start;
+    WHILE at < LEN(doc.source) DO
+      ReadLine(doc.source, at, doc.options, line);
+      IF line.kind = Header THEN inside := CompareName(title, doc.source, line.name, FALSE) = 0 END;
+      IF ~inside OR (line.kind # Setting) OR
+         (CompareName(name, doc.source, line.name, doc.options.ignoreKeyCase) # 0) THEN
+        PutPart(g, doc.source, at, line.next)
+      END;
+      at := line.next
+    END;
+    status := Run(Gathered(g), doc.options, new, err);
+    (* A first line that starts with a byte order mark would lose it. *)
+    IF (status = Ok) & (new.start # doc.start) THEN status := Unsupported END;
+    IF status = Ok THEN doc := new END
+  END
+RETURN status
+END Remove;
+END INI.

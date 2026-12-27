@@ -1,0 +1,158 @@
+MODULE Maker;
+(* Files and changes to compare two readers of INI with, made from a seed. Few names
+   are used, so that definitions often meet. Some files are valid, some have lines
+   that may clash, and some were damaged after they were made. *)
+IMPORT Random, Text, Managed := Bytes.Managed, Reference;
+
+TYPE
+  Maker* = RECORD r: Random.State END;
+  Case* = RECORD bits*, op*: INTEGER; data*: BYTES; section*, key*, value*: STRING END;      (* op: 1 is Set, 2 Remove. *)
+
+PROCEDURE Start*(VAR m: Maker; seed: INTEGER);
+BEGIN Random.Seed(m.r, seed)
+END Start;
+
+PROCEDURE Below(VAR m: Maker; n: INTEGER): INTEGER;
+RETURN (Random.Next(m.r) DIV 1024) MOD n
+END Below;
+
+PROCEDURE Chance(VAR m: Maker; percent: INTEGER): BOOLEAN;
+RETURN Below(m, 100) < percent
+END Chance;
+
+(* One of the texts between the bars. *)
+PROCEDURE Pick(VAR m: Maker; list: STRING): STRING;
+VAR i, n: INTEGER; s: STRING;
+BEGIN
+  n := 1; FOR i := 0 TO LEN(list) - 1 DO INC(n, ORD(list[i] = "|")) END;
+  n := Below(m, n);
+  FOR i := 0 TO LEN(list) - 1 DO IF list[i] = "|" THEN DEC(n) ELSIF n = 0 THEN s := s + STR(list[i]) END END
+RETURN s
+END Pick;
+
+PROCEDURE Gap(VAR m: Maker): STRING;
+RETURN Pick(m, "||| |\t|  ")
+END Gap;
+
+PROCEDURE Name(VAR m: Maker): STRING;
+VAR s: STRING;
+BEGIN
+  IF Chance(m, 75) THEN s := Pick(m, "a|b|A|c")
+  ELSE s := Pick(m, "a b|k\u{e9}|\u{1f41f}|\u{c9}|\u{e9}|x;y|x#y|'a'|\"a\"|a ;b|%(a)s|DEFAULT|a:b|:|\u{a0}a|a\u{b}|a]") END
+RETURN s
+END Name;
+
+PROCEDURE Value(VAR m: Maker): STRING;
+VAR s, quote: STRING; kind, i, most, count: INTEGER;
+BEGIN
+  kind := Below(m, 100);
+  IF kind < 25 THEN s := Pick(m, "|1|x|yes|8080")
+  ELSE
+    most := 7; IF kind < 45 THEN most := 5 END;
+    count := Below(m, most) + 1; FOR i := 2 TO count DO
+      s := s + Pick(m, "a|b c|;| ;| # x|#|=|:|%|%(a)s|\"|\"|'|'|\\|\\n|[a]|\t| |\u{e9}|\u{1f41f}|\u{85}|\u{2028}|\u{a0}|\u{c}|\u{1f}|\u{7f}|\u{feff}")
+    END;
+    IF kind < 45 THEN quote := Pick(m, "\"|'"); s := quote + s + quote + Pick(m, "|| ; note|;x| \"") END
+  END
+RETURN s
+END Value;
+
+PROCEDURE Line(VAR m: Maker): STRING;
+VAR kind: INTEGER; s, name: STRING;
+BEGIN
+  kind := Below(m, 100); s := Gap(m);
+  IF kind < 12 THEN
+  ELSIF kind < 24 THEN s := s + Pick(m, ";|#") + Pick(m, "| note| [a]| a = 1|\u{e9}")
+  ELSIF kind < 48 THEN
+    name := Name(m); IF name = "a]" THEN name := "a" END; s := s + "[" + Gap(m) + name; s := s + Gap(m) + "]" + Gap(m) + Pick(m, "|||| ; note| #|;x| b")
+  ELSIF kind < 54 THEN s := s + Name(m) + Gap(m)
+  ELSE s := s + Name(m) + Gap(m) + Pick(m, "=|=|=|=|:"); s := s + Gap(m) + Value(m) + Gap(m) END
+RETURN s
+END Line;
+
+PROCEDURE Accepted(data: BYTES; bits: INTEGER): BOOLEAN;
+VAR text: STRING; doc: Reference.Document;
+BEGIN Reference.Read(data, bits, text, doc)
+RETURN doc.error = ""
+END Accepted;
+
+(* Lines that the reference accepts one after the other. *)
+PROCEDURE Valid(VAR m: Maker; bits: INTEGER): STRING;
+VAR s, more, short: STRING; i, ends, count: INTEGER;
+BEGIN
+  s := Pick(m, "||||\u{feff}"); ends := Below(m, 4);
+  count := Below(m, 13); FOR i := 1 TO count DO
+    more := s + Line(m); IF (ends = 2) OR (ends = 3) & Chance(m, 50) THEN more := more + "\r" END; more := more + "\n"; IF Accepted(Text.Encode(more), bits) THEN s := more END
+  END;
+  IF Chance(m, 30) & Text.EndsWith(s, "\n") THEN
+    i := LEN(s) - 1; IF Text.EndsWith(s, "\r\n") THEN DEC(i) END; ASSERT(Text.Substr(s, 0, i, short)); IF Accepted(Text.Encode(short), bits) THEN s := short END
+  END
+RETURN s
+END Valid;
+
+PROCEDURE Loose(VAR m: Maker): STRING;
+VAR s: STRING; i, count: INTEGER;
+BEGIN s := Line(m); count := Below(m, 6); FOR i := 1 TO count DO s := s + "\n" + Line(m) END
+RETURN s
+END Loose;
+
+(* Some bytes taken out, written twice, put in, or changed. *)
+PROCEDURE Damaged(VAR m: Maker; data: BYTES): BYTES;
+VAR out: ARRAY 20000 OF BYTE; i, n, from, count, what, b, bad: INTEGER; extra, result: BYTES;
+
+  PROCEDURE Add(b: INTEGER);
+  BEGIN IF n < LEN(out) THEN out[n] := b; INC(n) END
+  END Add;
+
+BEGIN
+  from := Below(m, LEN(data) + 1); count := 1 + Below(m, 4); what := Below(m, 5); n := 0;
+  bad := Below(m, 19);              (* Bytes that are not UTF-8. *)
+  extra := Text.Encode(Pick(m, "=|:|[|]|;|#|\"|'|\n|\r|\r\n| |\0|\u{feff}|[a]\n|a=1\n"));
+  FOR i := 0 TO LEN(data) DO
+    IF i = from THEN
+      IF what = 1 THEN FOR b := i TO i + count - 1 DO IF b < LEN(data) THEN Add(data[b]) END END
+      ELSIF (what = 2) & (bad = 0) THEN Add(80H)
+      ELSIF (what = 2) & (bad = 1) THEN Add(0FFH)
+      ELSIF (what = 2) & (bad = 2) THEN Add(0EDH); Add(0A0H); Add(80H)
+      ELSIF what = 2 THEN FOR b := 0 TO LEN(extra) - 1 DO Add(extra[b]) END END
+    END;
+    IF i < LEN(data) THEN
+      b := data[i];
+      IF (what = 0) & (i >= from) & (i < from + count) THEN (* gone *)
+      ELSIF (i = from) & (what = 3) THEN Add(Below(m, 256))
+      ELSIF (i = from) & (what = 4) THEN Add(ORD(BITS(b) / BITS(LSL(1, Below(m, 8)))))
+      ELSE Add(b) END
+    END
+  END;
+  ASSERT(Managed.Freeze(out, n, result) = Managed.Ok)
+RETURN result
+END Damaged;
+
+PROCEDURE NewName(VAR m: Maker): STRING;
+VAR s: STRING;
+BEGIN IF Chance(m, 85) THEN s := Name(m) ELSE s := Pick(m, "| a|a |a\nb|a\r|[a|;a|#|a=b|a\0|\u{feff}a|a\tb| |new") END
+RETURN s
+END NewName;
+
+PROCEDURE NewValue(VAR m: Maker): STRING;
+VAR s: STRING;
+BEGIN IF Chance(m, 80) THEN s := Value(m) ELSE s := Pick(m, " x|x |\t|a\nb|\n[x]\na=1|a\rb|a\r|\r\n|\0|\"|\"\"|\"'|\" ; '| \"' |a ; b") END
+RETURN s
+END NewValue;
+
+PROCEDURE Next*(VAR m: Maker; VAR c: Case);
+VAR doc: Reference.Document; text, section, key: STRING;
+BEGIN
+  CASE Below(m, 5) OF 0, 1: c.bits := 0 | 2, 3: c.bits := Below(m, 128) | 4: c.bits := LSL(1, Below(m, 7)) END;
+  CASE Below(m, 5) OF 0: c.op := 0 | 1, 2, 3: c.op := 1 | 4: c.op := 2 END;
+  CASE Below(m, 5) OF
+    0, 1: c.data := Text.Encode(Valid(m, c.bits))
+  | 2: c.data := Text.Encode(Loose(m))
+  | 3, 4: c.data := Damaged(m, Text.Encode(Valid(m, c.bits))); IF Chance(m, 33) THEN c.data := Damaged(m, c.data) END
+  END;
+  IF Chance(m, 33) THEN c.section := "" ELSE c.section := NewName(m) END; c.key := NewName(m); c.value := NewValue(m);
+  Reference.Read(c.data, c.bits, text, doc);
+  IF doc.error # "" THEN c.op := 0
+  ELSIF Chance(m, 70) THEN Reference.Known(doc, Below(m, 1000000), section, key); c.section := section; IF (key # "") & Chance(m, 70) THEN c.key := key END END
+END Next;
+END Maker.

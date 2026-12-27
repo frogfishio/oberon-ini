@@ -1,0 +1,141 @@
+(* Compares @oberon/ini with stored answers (Cases), and on files made from a seed
+   (Maker) with a second reader and a model of Set and Remove, written from the
+   README (Reference). That one has to give the stored answers too.
+   With a seed and a count as arguments it compares that many files instead:
+   main 7 100000 *)
+MODULE Main;
+IMPORT INI, Cases, Maker, Reference, Console := IO.Console, Process, Text;
+PROCEDURE Quote(s: STRING): STRING;
+VAR out: STRING; i, c: INTEGER;
+BEGIN
+  out := "\"";
+  FOR i := 0 TO LEN(s) - 1 DO
+    c := ORD(s[i]);
+    IF (c < 32) OR (c > 126) OR (c = ORD("\"")) OR (c = ORD("\\")) THEN out := out + ("\\" + Text.FromIntBase(c, 16) + ";")
+    ELSE out := out + STR(s[i]) END
+  END
+RETURN out + "\""
+END Quote;
+
+(* The seven choices, one bit each. *)
+PROCEDURE Choose(bits: INTEGER; VAR options: INI.Options);
+BEGIN
+  INI.Defaults(options);
+  options.ignoreKeyCase := ODD(bits); options.mergeSections := ODD(bits DIV 2); options.lastWins := ODD(bits DIV 4);
+  options.colon := ODD(bits DIV 8); options.inlineComments := ODD(bits DIV 16); options.unquote := ODD(bits DIV 32);
+  options.bareKeys := ODD(bits DIV 64)
+END Choose;
+
+(* All values of a key, if it has more than one. The last is that of GetText, and the one that counts. *)
+PROCEDURE Values(doc: INI.Document; section, key, last: STRING; line: INTEGER): STRING;
+VAR w: INI.Walker; out: STRING; count: INTEGER;
+BEGIN
+  count := 0; INI.WalkKey(doc, section, key, w);
+  WHILE INI.Next(w) DO out := out + (Quote(w.value) + ";"); INC(count); ASSERT(w.replaced = (w.line # line)) END;
+  ASSERT((count > 0) & (w.section = section) & (w.key = key) & (w.value = last) & (w.line = line));
+  IF count = 1 THEN out := "" ELSE out := "{" + out + "}" END
+RETURN out
+END Values;
+
+(* The settings that w comes to, without those that a later line replaces. *)
+PROCEDURE Settings(doc: INI.Document; VAR w: INI.Walker; VAR count: INTEGER): STRING;
+VAR out, value: STRING;
+BEGIN
+  WHILE INI.Next(w) DO
+    IF ~w.replaced THEN
+      ASSERT((INI.GetText(doc, w.section, w.key, value) = INI.Ok) & (value = w.value) & (INI.Line(doc, w.section, w.key) = w.line)); INC(count);
+      out := out + (Quote(w.key) + "=" + Quote(value) + "@" + Text.FromInt(w.line) + Values(doc, w.section, w.key, value, w.line) + " ")
+    END
+  END
+RETURN out
+END Settings;
+
+(* Everything in doc on one line, in order and with the number of each line. *)
+PROCEDURE Shown(doc: INI.Document): STRING;
+VAR w: INI.Walker; out, all, section, some: STRING; s, count, total: INTEGER;
+BEGIN
+  s := 0; out := ""; count := 0; total := 0;
+  WHILE INI.NextSection(doc, s, section) DO
+    INI.WalkSection(doc, section, w); some := Settings(doc, w, count); all := all + some;
+    out := out + ("[" + Quote(section) + "@" + Text.FromInt(INI.Line(doc, section, "")) + "]" + some)
+  END;
+  INI.Walk(doc, w); ASSERT((Settings(doc, w, total) = all) & (total = count))
+RETURN out
+END Shown;
+
+PROCEDURE Read(bits: INTEGER; data: BYTES; VAR doc: INI.Document): STRING;
+VAR options: INI.Options; err: INI.Error; none: INI.Document; out: STRING; s: INTEGER;
+BEGIN
+  Choose(bits, options); doc := none;
+  IF INI.ParseBytesWith(data, options, doc, err) = INI.Ok THEN
+    ASSERT(Text.Encode(INI.Format(doc)) = data);
+    out := Shown(doc)
+  ELSE
+    s := 0; ASSERT(~INI.NextSection(doc, s, out));
+    ASSERT((err.line > 0) & (err.column > 0) & (err.offset >= 0) & (err.offset <= LEN(data)));
+    IF err.code = INI.Duplicate THEN out := "duplicate " ELSIF err.code = INI.Syntax THEN out := "syntax "
+    ELSE ASSERT(err.code = INI.InvalidUTF8); out := "utf8 " END;
+    out := out + Text.FromInt(err.line)
+  END
+RETURN out
+END Read;
+
+(* Set for op 1, Remove for op 2. The new file, or why there is none. *)
+PROCEDURE Changed(op: INTEGER; VAR doc: INI.Document; section, key, value: STRING): STRING;
+VAR before, out: STRING; status: INTEGER;
+BEGIN
+  before := INI.Format(doc);
+  IF op = 1 THEN status := INI.Set(doc, section, key, value) ELSE status := INI.Remove(doc, section, key) END;
+  IF status = INI.Ok THEN out := Quote(INI.Format(doc))
+  ELSE ASSERT(INI.Format(doc) = before); out := INI.Describe(status) END
+RETURN out
+END Changed;
+
+PROCEDURE Complain(text, want, got: STRING);
+BEGIN IF got # want THEN ASSERT(Console.ErrorLine(Reference.Quote(text) + "\n--- want " + want + "\n--- got " + got) = 0) END
+END Complain;
+
+PROCEDURE Case(bits: INTEGER; text, want: STRING);
+VAR doc: INI.Document; other: Reference.Document; got, same: STRING;
+BEGIN
+  got := Read(bits, Text.Encode(text), doc); Complain(text, want, got); ASSERT(got = want);
+  Reference.Read(Text.Encode(text), bits, same, other); got := Reference.Shown(other); Complain(text, want, got); ASSERT((want = got) & (same = text))
+END Case;
+
+PROCEDURE Edit(bits: INTEGER; text: STRING; op: INTEGER; section, key, value, want: STRING);
+VAR doc: INI.Document; other: Reference.Document; got, same: STRING;
+BEGIN
+  got := Read(bits, Text.Encode(text), doc); got := Changed(op, doc, section, key, value); Complain(text, want, got); ASSERT(want = got);
+  Reference.Read(Text.Encode(text), bits, same, other); got := Reference.Changed(text, other, bits, op = 2, section, key, value);
+  Complain(text, want, got); ASSERT((got = want) & (op > 0))
+END Edit;
+
+PROCEDURE Compare(seed, count: INTEGER);
+VAR m: Maker.Maker; c: Maker.Case; doc: INI.Document; other: Reference.Document; text, got, answer: STRING; i, refused, changes: INTEGER;
+BEGIN
+  Maker.Start(m, seed); refused := 0; changes := 0;
+  FOR i := 1 TO count DO
+    Maker.Next(m, c); Reference.Read(c.data, c.bits, text, other); answer := Reference.Shown(other); INC(refused, ORD(other.error # ""));
+    got := Read(c.bits, c.data, doc); Complain(text, answer, got); ASSERT(got = answer);
+    IF c.op # 0 THEN
+      answer := Reference.Changed(text, other, c.bits, c.op = 2, c.section, c.key, c.value); INC(changes, ORD(answer[0] = "\""));
+      got := Changed(c.op, doc, c.section, c.key, c.value); Complain(text + "\n" + Text.FromInt(c.bits) + " [" + c.section + "] " + c.key + " = " + c.value, answer, got); ASSERT(answer = got)
+    END
+  END;
+  ASSERT((count < 100) OR (refused > count DIV 8) & (refused < count DIV 2) & (changes > count DIV 4));
+  ASSERT(Console.PrintLine(Text.FromInt(count) + " files, " + Text.FromInt(refused) + " refused, and " + Text.FromInt(changes) + " changes are the same") = 0)
+END Compare;
+
+PROCEDURE Argument(i, default: INTEGER): INTEGER;
+VAR s: STRING; bad: INTEGER;
+BEGIN IF Process.Argument(i, s) = Process.Ok THEN ASSERT(Text.ParseInt(s, default, bad) = 0) END
+RETURN default
+END Argument;
+
+PROCEDURE main(): INTEGER;
+BEGIN
+  IF Argument(1, 0) = 0 THEN Cases.All(Case, Edit) END;
+  Compare(Argument(0, 20261227), Argument(1, 2000))
+RETURN 0
+END main;
+END Main.
