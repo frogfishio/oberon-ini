@@ -31,3 +31,11 @@ END
 ## Gates
 
 Run both builds with `a=1` in the global section, `[server]`, `a=` and `url=x=y#z`. Verify empty success, literal inline comment, distinct section keys and failed lookup preservation. Add a duplicate after scratch overwrite and check both line numbers. Exercise malformed brackets, invalid UTF-8, stale blocks after reset and an exhausted arena. Defer multiline values, quoting rules, overlays, case-insensitive policies and typed schema conversion.
+
+## 076 · ini · legacy settings importer
+
+Round-trip a legacy configuration with documented duplicate policy.
+
+Export the loaded document through a caller-owned byte buffer using a proposed Write operation. Reparse [server] with url=x=y#z and an empty value and compare logical fields. Refuse duplicate keys before replacing the live document. Retry short output without a partial key. Catch splitting on every equals sign. Exclude comment and whitespace preservation.
+
+**Oberon Patterns.** Assess preflight and commit with this consumer. Use caller-selected limits for growth and separate portable fixture checks from provider and platform checks.
